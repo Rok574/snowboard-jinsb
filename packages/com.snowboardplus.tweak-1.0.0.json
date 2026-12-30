@@ -1,0 +1,99 @@
+{
+ "id": "com.snowboardplus.tweak",
+ "name": "Snowboard+",
+ "version": "1.0.0",
+ "author": "Snowboard+",
+ "description": "SnowBoard customization for iOS 27 (jinsb): icon shapes, custom corner radius, icon sizing, label hiding/opacity, badge & page dot controls, and folder styling.",
+ "section": "Home Screen",
+ "prefs": [
+  {
+   "key": "shape",
+   "title": "Icon shape",
+   "kind": "choice",
+   "default": "Stock",
+   "options": [
+    "Stock",
+    "Circle",
+    "Squircle",
+    "Soft Square",
+    "Rounded Square",
+    "Sharp Square",
+    "Custom"
+   ]
+  },
+  {
+   "key": "cornerRadius",
+   "title": "Custom corner radius (pt)",
+   "kind": "slider",
+   "default": 14,
+   "min": 0,
+   "max": 32,
+   "step": 0.5
+  },
+  {
+   "key": "iconScale",
+   "title": "Home icon size (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 50,
+   "max": 140,
+   "step": 2
+  },
+  {
+   "key": "dockScale",
+   "title": "Dock icon size (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 50,
+   "max": 140,
+   "step": 2
+  },
+  {
+   "key": "iconOpacity",
+   "title": "Icon opacity (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 20,
+   "max": 100,
+   "step": 5
+  },
+  {
+   "key": "hideLabels",
+   "title": "Hide Home Screen labels",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "hideFolderLabels",
+   "title": "Hide Folder labels",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "labelOpacity",
+   "title": "Label opacity (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 0,
+   "max": 100,
+   "step": 5
+  },
+  {
+   "key": "hideBadges",
+   "title": "Hide notification badges",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "hidePageDots",
+   "title": "Hide page dots",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "kind": "note",
+   "title": "Works on iOS 27 via jinsb. For full .theme / .zip / folder icon pack importing, use the built-in Snowboard+ tweak included in the modified jinsb project."
+  }
+ ],
+ "script": "// Snowboard+ (iOS 27 / jinsb source tweak)\n// Customizes SpringBoard icon shapes, corner radius, sizing, labels, opacity, badges, and page dots.\n// Note: pure JS source tweaks cannot open UIDocumentPickerViewController or unzip .theme archives;\n// for full .theme / .zip / folder uploading, use the built-in native Snowboard+ tweak in jinsb.\n\nlet active = true;\n\nfunction isDockLocation(loc) {\n  if (!loc) return false;\n  const s = String(loc);\n  return s.indexOf(\"Dock\") !== -1 || s.indexOf(\"Floating\") !== -1;\n}\n\nfunction isFolderLocation(loc) {\n  if (!loc) return false;\n  const s = String(loc);\n  return s.indexOf(\"Folder\") !== -1 && s.indexOf(\"AppLibrary\") === -1;\n}\n\nfunction isRootLocation(loc) {\n  if (!loc) return false;\n  const s = String(loc);\n  return s.indexOf(\"Root\") !== -1;\n}\n\nfunction shapeRadiusAndCurve(shape, width) {\n  if (shape === \"Circle\") return { r: width / 2, curve: \"circular\" };\n  if (shape === \"Squircle\") return { r: width * 0.2237, curve: \"continuous\" };\n  if (shape === \"Soft Square\") return { r: width * 0.28, curve: \"continuous\" };\n  if (shape === \"Rounded Square\") return { r: width * 0.16, curve: \"continuous\" };\n  if (shape === \"Sharp Square\") return { r: 0, curve: \"circular\" };\n  if (shape === \"Custom\") return { r: Number(pref(\"cornerRadius\")), curve: \"continuous\" };\n  return null; // Stock\n}\n\nfunction labelFactorForIcon(iconView) {\n  if (!active) return 1;\n  let loc = \"\";\n  try { loc = iconView.location(); } catch (e) {}\n  if (pref(\"hideLabels\") && (isRootLocation(loc) || !loc)) return 0;\n  if (pref(\"hideFolderLabels\") && isFolderLocation(loc)) return 0;\n  return Number(pref(\"labelOpacity\")) / 100;\n}\n\nfunction scaleForIcon(iconView) {\n  if (!active) return 1;\n  let loc = \"\";\n  try { loc = iconView.location(); } catch (e) {}\n  if (isDockLocation(loc)) return Number(pref(\"dockScale\")) / 100;\n  return Number(pref(\"iconScale\")) / 100;\n}\n\n// --- Label hooks ---\nhook(\"SBIconView\", \"setIconLabelAlpha:\", (self, orig, alpha) => {\n  orig(alpha * labelFactorForIcon(self));\n});\n\nhook(\"SBIconView\", \"setAllowsLabelArea:\", (self, orig, allows) => {\n  if (!active) { orig(allows); return; }\n  let loc = \"\";\n  try { loc = self.location(); } catch (e) {}\n  if (pref(\"hideLabels\") && (isRootLocation(loc) || !loc)) allows = false;\n  if (pref(\"hideFolderLabels\") && isFolderLocation(loc)) allows = false;\n  orig(allows);\n});\n\n// --- Icon scale hook ---\nhook(\"SBIconView\", \"setIconContentScale:\", (self, orig, scale) => {\n  orig(active ? scale * scaleForIcon(self) : scale);\n});\n\n// --- Apply shape, radius, opacity, badges, and page dots ---\nfunction applyShapeToImageView(imgView) {\n  if (!imgView) return;\n  let layer = null;\n  try { layer = imgView.layer(); } catch (e) { return; }\n  if (!layer) return;\n\n  if (!active) {\n    try { layer.setCornerRadius_(0); } catch (e) {}\n    return;\n  }\n\n  const shape = String(pref(\"shape\") || \"Stock\");\n  let bounds = [0, 0, 60, 60];\n  try { bounds = imgView.bounds(); } catch (e) {}\n  const w = (bounds && bounds[2]) ? bounds[2] : 60;\n  const spec = shapeRadiusAndCurve(shape, w);\n\n  if (spec) {\n    try { layer.setCornerCurve_(spec.curve); } catch (e) {}\n    try { layer.setCornerRadius_(spec.r); } catch (e) {}\n    try { layer.setMasksToBounds_(true); } catch (e) {}\n  } else {\n    try { layer.setCornerCurve_(\"continuous\"); } catch (e) {}\n    try { layer.setCornerRadius_(w * 0.2237); } catch (e) {}\n  }\n}\n\nfunction refresh() {\n  const iconAlpha = active ? Number(pref(\"iconOpacity\")) / 100 : 1;\n  const hideBadges = active && !!pref(\"hideBadges\");\n  const hideDots = active && !!pref(\"hidePageDots\");\n\n  for (const icon of views(\"SBIconView\")) {\n    try { icon.setIconLabelAlpha_(1); } catch (e) {}\n    try { icon.setAllowsLabelArea_(true); } catch (e) {}\n    try { icon.setIconContentScale_(1); } catch (e) {}\n    try {\n      const iv = icon.iconImageView ? icon.iconImageView() : null;\n      if (iv) {\n        whenGone(iv, \"setAlpha:\", 1);\n        iv.setAlpha_(iconAlpha);\n        applyShapeToImageView(iv);\n      }\n    } catch (e) {}\n  }\n\n  for (const badge of views(\"SBIconBadgeView\")) {\n    try {\n      whenGone(badge, \"setHidden:\", 0);\n      if (badge.isHidden() !== hideBadges) badge.setHidden_(hideBadges);\n    } catch (e) {}\n  }\n\n  for (const dots of views(\"SBIconListPageControl\")) {\n    try {\n      whenGone(dots, \"setHidden:\", 0);\n      if (dots.isHidden() !== hideDots) dots.setHidden_(hideDots);\n    } catch (e) {}\n  }\n}\n\nlog(\"Snowboard+ loaded on\", device.model, \"iOS\", device.system);\nrefresh();\nonPrefs(refresh);\nonSwitch(state => { active = state; refresh(); });\nevery(5, refresh);\n"
+}
