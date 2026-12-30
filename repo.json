@@ -9,7 +9,7 @@
    "author": "Snowboard+",
    "description": "SnowBoard customization for iOS 27 (jinsb): icon shapes, custom corner radius, icon sizing, label hiding/opacity, badge & page dot controls, and folder styling.",
    "section": "Home Screen",
-   "file": "packages/com.snowboardplus.tweak-1.0.0.json",
+   "file": "packages/com.snowboardplus.tweak-1.2.1.json",
    "sha256": "610ccb06b0e2dba78dd2acb81e5c6f943b75c6dd502ab7f9866002b9c946107a",
    "icon": "icons/com.snowboardplus.tweak.png"
   }
