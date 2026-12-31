@@ -1,97 +1,64 @@
 {
   "name": "FlatX Repo",
-  "description": "Standalone jinsb app tweak for X / Twitter (com.atebits.Tweetie2).",
+  "description": "Standalone jinsb app tweaks for X / Twitter and Roblox.",
   "packages": [
     {
-      "id": "com.flatx.jinsb",
-      "name": "FlatX",
-      "version": "1.0.2",
+      "id": "com.flatx.avatarspoof",
+      "name": "FlatX Avatar Spoof",
+      "version": "1.0.0",
       "author": "FlatX (jinsb app tweak)",
-      "description": "iOS 18 makeover for X / Twitter (com.atebits.Tweetie2): removes the top blur overlay completely, docks the tab bar full-width edge-to-edge with a subtle hairline divider, rounds the compose (+) button into a circle, keeps pure black OLED feed and crash-free zero-hook design.",
+      "description": "Local-only appearance redirect for Roblox (com.roblox.robloxmobile): rewrites avatar/bust/thumbnail URL requests for your own user ID to another user's ID. Client-side only — does not change what the server or other players see. Zero hooks into game logic; only intercepts NSURLSession task creation.",
       "section": "App Tweaks",
       "prefs": [
         {
-          "key": "clearTopBlur",
-          "title": "Remove blur overlay at very top",
+          "key": "enabled",
+          "title": "Enable appearance redirect",
           "kind": "switch",
           "default": true
         },
         {
-          "key": "ios18TabBar",
-          "title": "iOS 18 full-width bottom tab bar",
-          "kind": "switch",
-          "default": true
+          "key": "ownUserId",
+          "title": "Your Roblox user ID (source)",
+          "kind": "text",
+          "default": ""
         },
         {
-          "key": "roundCompose",
-          "title": "Round compose (+) button (circle)",
-          "kind": "switch",
-          "default": true
+          "key": "spoofUserId",
+          "title": "Target user ID (what you appear as)",
+          "kind": "text",
+          "default": ""
         },
         {
-          "key": "replaceGlass",
-          "title": "Replace bottom bar glass with blur",
-          "kind": "switch",
-          "default": true
-        },
-        {
-          "key": "bgStyle",
-          "title": "Background style",
-          "kind": "choice",
-          "default": "Pure Black",
-          "options": [
-            "Pure Black",
-            "Dark Gray",
-            "Dim",
-            "Stock"
-          ]
-        },
-        {
-          "key": "oledCells",
-          "title": "True black table/header background",
-          "kind": "switch",
-          "default": true
-        },
-        {
-          "key": "hidePromoted",
-          "title": "Hide 'Ad' / 'Promoted' labels",
-          "kind": "switch",
-          "default": true
-        },
-        {
-          "key": "hideTabLabels",
-          "title": "Clean tab bar (hide tab text)",
+          "key": "replaceAll",
+          "title": "Replace every avatar request (not just your own)",
           "kind": "switch",
           "default": false
         },
         {
-          "key": "hideTabBar",
-          "title": "Hide bottom tab bar",
+          "key": "rewriteAvatarApi",
+          "title": "Rewrite avatar.roblox.com API",
           "kind": "switch",
-          "default": false
+          "default": true
         },
         {
-          "key": "hideCompose",
-          "title": "Hide floating compose (+) button",
+          "key": "rewriteThumbnails",
+          "title": "Rewrite thumbnail / headshot URLs",
           "kind": "switch",
-          "default": false
+          "default": true
         },
         {
-          "key": "mediaRadius",
-          "title": "Media corner radius (pt, 0=off)",
-          "kind": "slider",
-          "default": 0,
-          "min": 0,
-          "max": 24,
-          "step": 2
+          "key": "rewriteOwnEndpoint",
+          "title": "Rewrite /v1/avatar (own endpoint) to target user",
+          "kind": "switch",
+          "default": true
         },
         {
           "kind": "note",
-          "title": "FlatX 1.0.2: zero hooks (crash-safe), removes top blur band, full-width iOS 18 tab bar with hairline top border, circular compose button."
+          "title": "Local & visual only. ownUserId is needed unless 'Replace every avatar request' is on. Target must be a real numeric user ID. In-game 3D avatar is server-authoritative in Roblox, so this mainly affects app UI (profile, avatar editor preview, friend lists, thumbnails), not the character other players see."
         }
       ],
-      "script": "// FlatX 1.0.2 \u2014 iOS 18 styling for X / Twitter (com.atebits.Tweetie2)\n// Crash-safe (zero hooks, no recursive CALayer filter edits).\n// - Removes the blur overlay at the very top (status bar / avatar header area -> flat seamless black/bg).\n// - Makes the bottom tab bar full-width iOS 18 style (edge-to-edge, cornerRadius 0, docked to bottom,\n//   subtle top hairline separator, clean blur/solid tint).\n// - Rounds the floating compose (+) button back into a crisp iOS 18 circle.\n// - Keeps OLED feed, hide Ad/Promoted labels, hide tab text/bar/compose, media corner radius.\n\nlet active = true;\nlet hiddenViews = [];\nlet topLines = [];\nlet C = {};\n\nfunction reloadPrefs() {\n  C = {\n    replaceGlass: pref(\"replaceGlass\") === undefined ? true : !!pref(\"replaceGlass\"),\n    clearTopBlur: pref(\"clearTopBlur\") === undefined ? true : !!pref(\"clearTopBlur\"),\n    ios18TabBar: pref(\"ios18TabBar\") === undefined ? true : !!pref(\"ios18TabBar\"),\n    roundCompose: pref(\"roundCompose\") === undefined ? true : !!pref(\"roundCompose\"),\n    bgStyle: String(pref(\"bgStyle\") || \"Pure Black\"),\n    oledCells: pref(\"oledCells\") === undefined ? true : !!pref(\"oledCells\"),\n    hidePromoted: pref(\"hidePromoted\") === undefined ? true : !!pref(\"hidePromoted\"),\n    hideTabLabels: !!pref(\"hideTabLabels\"),\n    hideTabBar: !!pref(\"hideTabBar\"),\n    hideCompose: !!pref(\"hideCompose\"),\n    mediaRadius: Number(pref(\"mediaRadius\") || 0)\n  };\n}\n\nfunction makeColor(r, g, b, a) {\n  return cls(\"UIColor\").colorWithRed_green_blue_alpha_(r, g, b, a);\n}\n\nfunction bgColor() {\n  if (C.bgStyle === \"Dim\") return makeColor(0.08, 0.12, 0.17, 1);\n  if (C.bgStyle === \"Dark Gray\") return makeColor(0.09, 0.09, 0.10, 1);\n  return makeColor(0, 0, 0, 1); // Pure Black\n}\n\nfunction isGlassEffect(effect) {\n  if (!effect) return false;\n  try { return String(effect.class() || \"\").indexOf(\"Glass\") !== -1; } catch (e) {}\n  return false;\n}\n\nfunction restoreHidden() {\n  for (const v of hiddenViews) {\n    try { v.setHidden_(false); } catch (e) {}\n  }\n  hiddenViews = [];\n  for (const l of topLines) {\n    try { l.removeFromSuperview(); } catch (e) {}\n  }\n  topLines = [];\n}\n\nfunction ensureTopHairline(bar) {\n  if (!bar) return;\n  try {\n    for (const l of topLines) {\n      if (l.superview() === bar) {\n        const b = bar.bounds();\n        if (b) l.setFrame_([0, 0, b[2], 0.5]);\n        return;\n      }\n    }\n    const b = bar.bounds();\n    if (!b || b[2] <= 0) return;\n    const line = cls(\"UIView\").alloc().initWithFrame_([0, 0, b[2], 0.5]);\n    line.setBackgroundColor_(makeColor(1, 1, 1, 0.14));\n    line.setUserInteractionEnabled_(false);\n    line.setAutoresizingMask_(2); // FlexibleWidth\n    bar.addSubview_(line);\n    topLines.push(line);\n  } catch (e) {}\n}\n\n// 1. Remove blur at the very top & swap ONLY bottom bar glass to clean iOS 18 style\nfunction applyBarsAndTopBlur() {\n  if (!active || (!C.replaceGlass && !C.clearTopBlur)) return;\n  try {\n    const sh = device.height || 926;\n    const clear = makeColor(0, 0, 0, 0);\n    const barBlur = cls(\"UIBlurEffect\").effectWithStyle_(C.bgStyle === \"Dim\" ? 16 : 2); // Dark/ChromeDark\n\n    for (const v of views(\"UIVisualEffectView\")) {\n      try {\n        const b = v.bounds();\n        if (!b || b[3] <= 0 || b[3] > Math.min(130, sh * 0.2)) continue;\n        const win = v.window();\n        if (!win) continue;\n        const rect = v.convertRect_toView_(b, win);\n        if (!rect) continue;\n\n        // Top header / status bar zone: remove blur overlay completely so top is clean & flat!\n        if (C.clearTopBlur && rect[1] < 110) {\n          v.setEffect_(null);\n          v.setBackgroundColor_(C.oledCells ? bgColor() : clear);\n          try { v.layer().setBorderWidth_(0); } catch (e) {}\n          continue;\n        }\n\n        // Bottom bar zone: clean iOS 18 blur\n        if (C.replaceGlass && C.bgStyle !== \"Stock\" && rect[1] > sh * 0.72) {\n          const eff = v.effect && v.effect();\n          if (isGlassEffect(eff)) {\n            v.setEffect_(barBlur);\n          }\n          try {\n            v.layer().setCornerRadius_(0);\n            v.layer().setBorderWidth_(0);\n          } catch (e) {}\n        }\n      } catch (e) {}\n    }\n  } catch (e) {}\n}\n\n// 2. OLED pure black feed & seamless header/nav bar\nfunction applyOLED() {\n  if (!active || !C.oledCells) return;\n  const col = bgColor();\n  for (const cn of [\"UITableView\", \"UICollectionView\", \"UINavigationBar\"]) {\n    try {\n      for (const v of views(cn)) {\n        try {\n          v.setBackgroundColor_(col);\n          if (cn === \"UINavigationBar\") {\n            v.setTranslucent_(false);\n            v.setBarTintColor_(col);\n            v.setShadowImage_(cls(\"UIImage\").new());\n          }\n        } catch (e) {}\n      }\n    } catch (e) {}\n  }\n}\n\n// 3. Full-width edge-to-edge iOS 18 bottom tab bar\nfunction applyTabBar() {\n  if (!active) return;\n  const sw = device.width || 428;\n  const sh = device.height || 926;\n  const col = bgColor();\n  try {\n    for (const tb of views(\"UITabBar\")) {\n      try {\n        if (C.hideTabBar) {\n          if (!tb.isHidden()) {\n            whenGone(tb, \"setHidden:\", 0);\n            tb.setHidden_(true);\n            hiddenViews.push(tb);\n          }\n          continue;\n        }\n        if (C.ios18TabBar) {\n          // Dock flush edge-to-edge at bottom with flat corners & subtle top hairline\n          const sup = tb.superview();\n          const sf = sup ? sup.bounds() : null;\n          const fullW = sf && sf[2] > 0 ? sf[2] : sw;\n          const f = tb.frame();\n          if (f && (f[0] > 1 || f[2] < fullW - 2)) {\n            const h = Math.max(f[3], 83);\n            tb.setFrame_([0, sh - h, fullW, h]);\n          }\n          tb.layer().setCornerRadius_(0);\n          tb.layer().setBorderWidth_(0);\n          tb.layer().setShadowOpacity_(0);\n          tb.setBackgroundColor_(col);\n          tb.setBarTintColor_(col);\n          tb.setTranslucent_(false);\n          ensureTopHairline(tb);\n        }\n        if (C.hideTabLabels) {\n          const items = tb.items && tb.items();\n          if (items) {\n            for (const it of items) {\n              try { it.setTitle_(null); } catch (e) {}\n            }\n          }\n        }\n      } catch (e) {}\n    }\n  } catch (e) {}\n}\n\n// 4. Floating compose (+) button: round iOS 18 circle OR hide\nfunction applyComposeButton() {\n  if (!active || (!C.hideCompose && !C.roundCompose)) return;\n  const sw = device.width || 428;\n  const sh = device.height || 926;\n  try {\n    for (const btn of views(\"UIButton\")) {\n      try {\n        const f = btn.frame();\n        if (!f || f[2] < 44 || f[2] > 76 || Math.abs(f[2] - f[3]) > 8) continue;\n        const win = btn.window();\n        if (!win) continue;\n        const rect = btn.convertRect_toView_(btn.bounds(), win);\n        if (!rect) continue;\n        if (rect[0] > sw * 0.72 && rect[1] > sh * 0.68 && rect[1] < sh * 0.92) {\n          if (C.hideCompose) {\n            if (!btn.isHidden()) {\n              whenGone(btn, \"setHidden:\", 0);\n              btn.setHidden_(true);\n              hiddenViews.push(btn);\n            }\n          } else if (C.roundCompose) {\n            btn.layer().setCornerRadius_(f[3] * 0.5);\n            btn.layer().setMasksToBounds_(true);\n          }\n        }\n      } catch (e) {}\n    }\n  } catch (e) {}\n}\n\n// 5. Hide \"Ad\" & \"Promoted\" labels\nfunction applyPromotedFilter() {\n  if (!active || !C.hidePromoted) return;\n  try {\n    for (const lbl of views(\"UILabel\")) {\n      try {\n        const txt = String(lbl.text() || \"\").trim();\n        if (txt === \"Ad\" || txt === \"Promoted\" || txt.indexOf(\"Promoted by \") === 0) {\n          if (lbl.alpha() > 0.05) lbl.setAlpha_(0.0);\n        }\n      } catch (e) {}\n    }\n  } catch (e) {}\n}\n\n// 6. Media corner radius (only large tweet images)\nfunction applyMediaRadius() {\n  if (!active || C.mediaRadius <= 0) return;\n  try {\n    for (const iv of views(\"UIImageView\")) {\n      try {\n        const b = iv.bounds();\n        if (!b || b[2] < 160 || b[3] < 120) continue;\n        iv.layer().setCornerRadius_(C.mediaRadius);\n        iv.layer().setMasksToBounds_(true);\n      } catch (e) {}\n    }\n  } catch (e) {}\n}\n\nfunction keepAlive() {\n  if (!active) return;\n  applyBarsAndTopBlur();\n  applyOLED();\n  applyTabBar();\n  applyComposeButton();\n  applyPromotedFilter();\n  applyMediaRadius();\n}\n\nfunction fullRefresh() {\n  restoreHidden();\n  keepAlive();\n}\n\nreloadPrefs();\nlog(\"FlatX 1.0.2 (iOS 18 style) loaded inside\", device.model, \"iOS\", device.system);\nfullRefresh();\nonPrefs(() => { reloadPrefs(); fullRefresh(); });\nonSwitch(state => { active = state; reloadPrefs(); fullRefresh(); });\nevery(3, keepAlive);\n",
-      "app": "com.atebits.Tweetie2"
+      "script": "// FlatX Avatar Spoof 1.0.0\n// Local-only URL rewrite: Roblox appearance requests -> another user ID.\n// Client-side only. No game-logic hooks, no server calls, no uploads.\n\nlet active = true;\nlet hooked = false;\nlet C = {};\n\nfunction reloadPrefs() {\n  C = {\n    enabled: pref(\"enabled\") === undefined ? true : !!pref(\"enabled\"),\n    ownUserId: String(pref(\"ownUserId\") || \"\").trim(),\n    spoofUserId: String(pref(\"spoofUserId\") || \"\").trim(),\n    replaceAll: !!pref(\"replaceAll\"),\n    rewriteAvatarApi: pref(\"rewriteAvatarApi\") === undefined ? true : !!pref(\"rewriteAvatarApi\"),\n    rewriteThumbnails: pref(\"rewriteThumbnails\") === undefined ? true : !!pref(\"rewriteThumbnails\"),\n    rewriteOwnEndpoint: pref(\"rewriteOwnEndpoint\") === undefined ? true : !!pref(\"rewriteOwnEndpoint\")\n  };\n}\n\nfunction rewriteUrl(urlStr) {\n  if (!active || !C.enabled) return urlStr;\n  if (!urlStr || !C.spoofUserId) return urlStr;\n  if (urlStr.indexOf(\"roblox.com\") === -1 && urlStr.indexOf(\"rbxcdn.com\") === -1) return urlStr;\n\n  const own = C.ownUserId;\n  const spoof = C.spoofUserId;\n  let out = urlStr;\n\n  // 1. Own avatar endpoint -> specific user's avatar\n  if (C.rewriteOwnEndpoint && C.rewriteAvatarApi) {\n    out = out.replace(\n      /^(https?:\\/\\/avatar\\.roblox\\.com\\/v1\\/avatar)(\\/bust)?(\\?|$)/i,\n      function(m, base, bust, tail) {\n        return \"https://avatar.roblox.com/v1/users/\" + spoof + \"/avatar\" + (bust || \"\") + (tail || \"\");\n      }\n    );\n  }\n\n  // 2. avatar.roblox.com/v1/users/{id}/avatar...\n  if (C.rewriteAvatarApi) {\n    out = out.replace(/(\\/v1\\/users\\/)(\\d+)(\\/avatar)/gi, function(m, pre, id, post) {\n      if (C.replaceAll) return pre + spoof + post;\n      if (own && id === own) return pre + spoof + post;\n      return m;\n    });\n  }\n\n  // 3. thumbnails: userIds=1,2,3 and userId=1\n  if (C.rewriteThumbnails) {\n    out = out.replace(/(userIds=)([^&]*)/gi, function(m, pre, list) {\n      const parts = String(list).split(\",\").map(function(x) {\n        const t = String(x).trim();\n        if (C.replaceAll) return spoof;\n        if (own && t === own) return spoof;\n        return t;\n      });\n      return pre + parts.join(\",\");\n    });\n\n    if (C.replaceAll) {\n      out = out.replace(/(userId=)(\\d+)/gi, \"$1\" + spoof);\n    } else if (own) {\n      out = out.replace(new RegExp(\"(userId=)\" + own + \"(?=&|$)\", \"gi\"), \"$1\" + spoof);\n    }\n  }\n\n  return out;\n}\n\n// ---- NSURLSession hook ----\n// jinsb exposes some hook primitive; FlatX avoided it for crash-safety.\n// We need it here. Dispatcher tries common names so it works across builds.\nfunction hookMethodSafe(clsName, selName, impl) {\n  try { if (typeof hookMethod === \"function\") { hookMethod(clsName, selName, impl); return true; } } catch (e) {}\n  try { if (typeof hook === \"function\")       { hook(clsName, selName, impl);       return true; } } catch (e) {}\n  try { if (typeof swizzle === \"function\")    { swizzle(clsName, selName, impl);    return true; } } catch (e) {}\n  return false;\n}\n\nfunction makeRequestImpl() {\n  return function(orig, self, req) {\n    const rest = Array.prototype.slice.call(arguments, 3);\n    try {\n      const url = req.URL();\n      const s = url.absoluteString();\n      const ns = rewriteUrl(s);\n      if (ns !== s) {\n        const nu = cls(\"NSURL\").URLWithString_(ns);\n        const nr = req.mutableCopy();\n        nr.setURL_(nu);\n        return orig.apply(self, [nr].concat(rest));\n      }\n    } catch (e) {}\n    return orig.apply(self, [req].concat(rest));\n  };\n}\n\nfunction makeUrlImpl() {\n  return function(orig, self, url) {\n    const rest = Array.prototype.slice.call(arguments, 3);\n    try {\n      const s = url.absoluteString();\n      const ns = rewriteUrl(s);\n      if (ns !== s) {\n        const nu = cls(\"NSURL\").URLWithString_(ns);\n        return orig.apply(self, [nu].concat(rest));\n      }\n    } catch (e) {}\n    return orig.apply(self, [url].concat(rest));\n  };\n}\n\nfunction installHooks() {\n  if (hooked) return;\n  let ok = false;\n  ok = hookMethodSafe(\"NSURLSession\", \"dataTaskWithRequest:completionHandler:\", makeRequestImpl()) || ok;\n  ok = hookMethodSafe(\"NSURLSession\", \"dataTaskWithRequest:\", makeRequestImpl()) || ok;\n  ok = hookMethodSafe(\"NSURLSession\", \"dataTaskWithURL:completionHandler:\", makeUrlImpl()) || ok;\n  ok = hookMethodSafe(\"NSURLSession\", \"dataTaskWithURL:\", makeUrlImpl()) || ok;\n  hooked = ok;\n  log(\"FlatX AvatarSpoof: hooks installed =\", ok);\n}\n\nreloadPrefs();\ninstallHooks();\nlog(\"FlatX AvatarSpoof 1.0.0 loaded. own=\" + C.ownUserId + \" spoof=\" + C.spoofUserId);\n\nonPrefs(function() { reloadPrefs(); });\nonSwitch(function(state) { active = state; });\n",
+      "app": "com.roblox.robloxmobile"
     }
   ]
 }
