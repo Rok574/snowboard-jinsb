@@ -1,26 +1,552 @@
-{
-  "name": "FlatX Repo",
-  "description": "Standalone jinsb app tweak for Kick the Buddy (com.chillfleet.buddy) with KickTheModX floating mod menu.",
-  "packages": [
-    {
-      "id": "com.flatx.kickbuddy",
-      "name": "KickTheModX",
-      "version": "1.1.0",
-      "author": "FlatX (jinsb app tweak)",
-      "description": "Floating draggable KickTheModX circle + expandable mod menu inside Kick the Buddy (com.chillfleet.buddy). Sets goldCount, gemsCount, skipitsCount, slotsSpinsCount, tickets, spins, health (instant kill / high HP), minigame unlocks and subscription flags via NSUserDefaults (PB_UserDefaults plist), plus immediate plist synchronize.",
-      "section": "App Tweaks",
-      "prefs": [
-        { "key": "enabled", "title": "Enable KickTheModX", "kind": "switch", "default": true },
-        { "key": "showButton", "title": "Show floating KTX circle", "kind": "switch", "default": true },
-        { "key": "goldValue", "title": "Gold max value", "kind": "text", "default": "999999999999999" },
-        { "key": "gemsValue", "title": "Gems max value", "kind": "text", "default": "999999999999999" },
-        { "key": "skipitValue", "title": "Skip-Its max value", "kind": "text", "default": "999999999999999" },
-        { "key": "spinValue", "title": "Spins / tickets max value", "kind": "text", "default": "999999999999999" },
-        { "key": "autoApply", "title": "Auto-apply currency on launch", "kind": "switch", "default": true },
-        { "kind": "note", "title": "1.1.0: KickTheModX floating draggable circle + mod menu. Tap circle to open/close, drag to move. Edits PB_UserDefaults (com.chillfleet.buddy.plist) and locks keys via NSUserDefaults hooks. Restart game after changing HP Mode / Unlock All if Unity cached them." }
-      ],
-      "script": "// KickTheModX 1.1.0 — floating draggable mod menu for Kick the Buddy (com.chillfleet.buddy)\n\nlet active = true;\nlet C = {};\nlet diag = { reads: 0, overrides: 0, writes: 0, err: 0 };\n\n// Runtime state controlled by KickTheModX\nconst R = {\n  gold: 999999999999999,\n  gems: 999999999999999,\n  skipits: 999999999999999,\n  spins: 999999999999999,\n  hpMode: 0, // 0=Off, 1=Instant Kill(1), 2=High(999999)\n  unlockAll: true,\n  piggy: true,\n  stats: true\n};\n\nfunction reloadPrefs() {\n  C = {\n    enabled: pref(\"enabled\") === undefined ? true : !!pref(\"enabled\"),\n    showButton: pref(\"showButton\") === undefined ? true : !!pref(\"showButton\"),\n    goldValue: Number(pref(\"goldValue\") || 999999999999999),\n    gemsValue: Number(pref(\"gemsValue\") || 999999999999999),\n    skipitValue: Number(pref(\"skipitValue\") || 999999999999999),\n    spinValue: Number(pref(\"spinValue\") || 999999999999999),\n    autoApply: pref(\"autoApply\") === undefined ? true : !!pref(\"autoApply\")\n  };\n  R.gold = C.goldValue;\n  R.gems = C.gemsValue;\n  R.skipits = C.skipitValue;\n  R.spins = C.spinValue;\n}\n\nfunction makeColor(r, g, b, a) {\n  return cls(\"UIColor\").colorWithRed_green_blue_alpha_(r, g, b, a);\n}\n\nfunction callOrigGlobal(self, sel, a0, a1) {\n  try {\n    if (typeof globalThis !== \"undefined\" && typeof globalThis.callOrig === \"function\") {\n      return globalThis.callOrig(self, sel, a0, a1);\n    }\n  } catch (e) {\n    if (diag.err < 5) log(\"KTMX: callOrig err \" + sel + \": \" + e);\n    diag.err++;\n  }\n  return undefined;\n}\n\nconst NUM_KEYS = {\n  \"gemsCount\": \"gems\",\n  \"goldCount\": \"gold\",\n  \"skipitsCount\": \"skipits\",\n  \"slotsSpinsCount\": \"spins\",\n  \"frogTransformation\": \"stats\",\n  \"GameRatedCount\": \"stats\",\n  \"grenadeExplosionCount\": \"stats\",\n  \"guillotineDecapitations\": \"stats\",\n  \"gunSalutesUsedCount\": \"stats\",\n  \"ripResurrection\": \"stats\",\n  \"sessionIndex\": \"stats\",\n  \"shellGameBestResult\": \"stats\",\n  \"shellGameTotalFindingCount\": \"stats\",\n  \"shotsCount\": \"stats\",\n  \"slotsTotal4Plays\": \"stats\",\n  \"slotsTotal4Wins\": \"stats\",\n  \"current_ko_count\": \"stats\",\n  \"KOCountTodayBase\": \"stats\",\n  \"BonusLevelsKoCountOffset\": \"stats\",\n  \"AdBonusLevelKOOffset\": \"stats\",\n  \"TimerBonusLevelKOOffset\": \"stats\",\n  \"tickets_amount_\": \"spins\",\n  \"slots_spins_number_\": \"spins\",\n  \"WheelOfFortuneSpinCount\": \"spins\",\n  \"WheelOfFortuneAdSpinCount\": \"spins\",\n  \"piggy_bank_collected_gold_\": \"piggy\",\n  \"piggy_bank_collected_gems_\": \"piggy\",\n  \"TotalSpendGold\": \"stats\",\n  \"TotalSpendBucks\": \"stats\",\n  \"TotalSpendBuddyBucks\": \"stats\"\n};\n\nconst ZERO_KEYS = [\n  \"WheelOfFortuneNoFreeSpin\",\n  \"WheelOfFortuneNoRVSpin\",\n  \"WheelOfFortuneNextRVSpin\"\n];\n\nconst TRUE_KEYS = [\n  \"was_skipit_purchased\",\n  \"was_skipit_purchased_\",\n  \"piggy_bank_purchased\",\n  \"piggy_bank_purchased_\",\n  \"item_progress_purchased_\",\n  \"slots_tutor_ready\",\n  \"game_rated_1_9_0_6081\",\n  \"UserDefaultsBloodUnlocked_\",\n  \"DiamondMemberhsipUnlockLogged\",\n  \"cascade_ko_reward_available\",\n  \"cascade_ko_reward_claimed\",\n  \"new_subscription_\",\n  \"after_subscription_\",\n  \"UserDefaultsSubscriptionOnDoybleFoolShowed_\"\n];\n\nfunction healthValue() {\n  if (!active || !C.enabled) return null;\n  if (R.hpMode === 1) return 1;\n  if (R.hpMode === 2) return 999999;\n  return null;\n}\n\nfunction numberOverride(key) {\n  if (!active || !C.enabled) return null;\n  if (key === \"health\") return healthValue();\n  const cat = NUM_KEYS[key];\n  if (!cat) {\n    if (ZERO_KEYS.indexOf(key) !== -1) return 0;\n    return null;\n  }\n  if (key === \"gemsCount\") return R.gems;\n  if (key === \"goldCount\") return R.gold;\n  if (key === \"skipitsCount\") return R.skipits;\n  if (key === \"slotsSpinsCount\") return R.spins;\n  if (cat === \"spins\") return R.spins;\n  if (cat === \"piggy\") return R.piggy ? R.gold : null;\n  if (cat === \"stats\") return R.stats ? 999999 : null;\n  return R.gold;\n}\n\nfunction boolOverride(key) {\n  if (!active || !C.enabled) return null;\n  if (key === \"health\") return null;\n  if (TRUE_KEYS.indexOf(key) !== -1) {\n    if (key.indexOf(\"skipit\") !== -1) return true;\n    if (key.indexOf(\"subscription\") !== -1) return R.unlockAll ? true : null;\n    if (key.indexOf(\"cascade_ko\") === 0) return R.stats ? true : null;\n    return true;\n  }\n  if (R.unlockAll && key.indexOf(\"game_type_unlocked_\") === 0) return true;\n  return null;\n}\n\n// Immediate plist write + sync\nfunction writeDefaults(key, value, isBool) {\n  try {\n    const d = cls(\"NSUserDefaults\").standardUserDefaults();\n    if (!d) return;\n    if (isBool) {\n      d.setBool_forKey_(!!value, key);\n    } else if (typeof value === \"number\" && Math.abs(value) > 2147483647) {\n      const num = cls(\"NSNumber\").numberWithLongLong_(Math.round(value));\n      d.setObject_forKey_(num, key);\n    } else {\n      d.setObject_forKey_(value, key);\n    }\n    d.synchronize();\n  } catch (e) {\n    log(\"KTMX: writeDefaults err \" + key + \": \" + e);\n  }\n}\n\nfunction applyAllToPlist() {\n  writeDefaults(\"goldCount\", R.gold, false);\n  writeDefaults(\"gemsCount\", R.gems, false);\n  writeDefaults(\"skipitsCount\", R.skipits, false);\n  writeDefaults(\"was_skipit_purchased\", true, true);\n  writeDefaults(\"was_skipit_purchased_\", true, true);\n  writeDefaults(\"slotsSpinsCount\", R.spins, false);\n  writeDefaults(\"tickets_amount_\", R.spins, false);\n  writeDefaults(\"slots_spins_number_\", R.spins, false);\n  writeDefaults(\"WheelOfFortuneSpinCount\", R.spins, false);\n  writeDefaults(\"WheelOfFortuneAdSpinCount\", R.spins, false);\n  if (R.hpMode === 1) writeDefaults(\"health\", 1, false);\n  if (R.hpMode === 2) writeDefaults(\"health\", 999999, false);\n  log(\"KTMX: applied to plist. gold=\" + R.gold + \" gems=\" + R.gems + \" skipits=\" + R.skipits + \" hpMode=\" + R.hpMode);\n}\n\n// --- NSUserDefaults hooks ---\nfunction makeNumReadHook(sel) {\n  return function(self, key) {\n    diag.reads++;\n    const nv = numberOverride(key);\n    if (nv !== null) {\n      diag.overrides++;\n      return nv;\n    }\n    return callOrigGlobal(self, sel, key, undefined);\n  };\n}\n\nfunction makeBoolReadHook(sel) {\n  return function(self, key) {\n    diag.reads++;\n    const bv = boolOverride(key);\n    if (bv !== null) {\n      diag.overrides++;\n      return bv;\n    }\n    return callOrigGlobal(self, sel, key, undefined);\n  };\n}\n\nhook(\"NSUserDefaults\", \"integerForKey:\", makeNumReadHook(\"integerForKey:\"));\nhook(\"NSUserDefaults\", \"doubleForKey:\", makeNumReadHook(\"doubleForKey:\"));\nhook(\"NSUserDefaults\", \"floatForKey:\", makeNumReadHook(\"floatForKey:\"));\nhook(\"NSUserDefaults\", \"boolForKey:\", makeBoolReadHook(\"boolForKey:\"));\n\nhook(\"NSUserDefaults\", \"objectForKey:\", function(self, key) {\n  diag.reads++;\n  const nv = numberOverride(key);\n  if (nv !== null) {\n    diag.overrides++;\n    try { return cls(\"NSNumber\").numberWithLongLong_(Math.round(nv)); } catch (e) {}\n    return nv;\n  }\n  const bv = boolOverride(key);\n  if (bv !== null) {\n    try { return cls(\"NSNumber\").numberWithBool_(true); } catch (e) {}\n    return true;\n  }\n  return callOrigGlobal(self, \"objectForKey:\", key, undefined);\n});\n\nhook(\"NSUserDefaults\", \"setInteger:forKey:\", function(self, val, key) {\n  const nv = numberOverride(key);\n  if (nv !== null) { diag.writes++; return callOrigGlobal(self, \"setInteger:forKey:\", Math.round(nv), key); }\n  return callOrigGlobal(self, \"setInteger:forKey:\", val, key);\n});\n\nhook(\"NSUserDefaults\", \"setDouble:forKey:\", function(self, val, key) {\n  const nv = numberOverride(key);\n  if (nv !== null) { diag.writes++; return callOrigGlobal(self, \"setDouble:forKey:\", nv, key); }\n  return callOrigGlobal(self, \"setDouble:forKey:\", val, key);\n});\n\nhook(\"NSUserDefaults\", \"setObject:forKey:\", function(self, obj, key) {\n  const nv = numberOverride(key);\n  if (nv !== null) {\n    diag.writes++;\n    try { return callOrigGlobal(self, \"setObject:forKey:\", cls(\"NSNumber\").numberWithLongLong_(Math.round(nv)), key); } catch (e) {}\n  }\n  const bv = boolOverride(key);\n  if (bv !== null) {\n    diag.writes++;\n    try { return callOrigGlobal(self, \"setObject:forKey:\", cls(\"NSNumber\").numberWithBool_(true), key); } catch (e) {}\n  }\n  return callOrigGlobal(self, \"setObject:forKey:\", obj, key);\n});\n\n// --- KickTheModX Floating UI ---\nlet modWindow = null;\nlet circleView = null;\nlet circleLabel = null;\nlet panelView = null;\nlet menuOpen = false;\nlet circlePos = { x: 0, y: 0 };\nlet panelPos = { x: 0, y: 0 };\nlet dragging = false;\nlet dragOffset = [0, 0];\nlet dragMoved = 0;\nlet touchStart = [0, 0];\nlet buttonRects = [];\nlet activeButton = null;\nconst CIRCLE_SIZE = 56;\nconst PANEL_W = 210;\nconst PANEL_H = 296;\n\nfunction screenSize() {\n  const sw = device.width || 428;\n  const sh = device.height || 926;\n  return [sw, sh];\n}\n\nfunction pointFrom(arg) {\n  if (!arg) return [0, 0];\n  try {\n    if (typeof arg[0] === \"number\") return [arg[0], arg[1]];\n    if (typeof arg.x === \"number\") return [arg.x, arg.y];\n    if (typeof arg.x === \"function\") return [arg.x(), arg.y()];\n  } catch (e) {}\n  return [0, 0];\n}\n\nfunction touchPoint(touches) {\n  try {\n    const t = touches.anyObject ? touches.anyObject() : (touches[0] || null);\n    if (!t) return [0, 0];\n    return pointFrom(t.locationInView_(modWindow));\n  } catch (e) {}\n  return [0, 0];\n}\n\nfunction inRect(p, r) {\n  return p[0] >= r[0] && p[1] >= r[1] && p[0] <= r[0] + r[2] && p[1] <= r[1] + r[3];\n}\n\nfunction circleRect() {\n  return [circlePos.x, circlePos.y, CIRCLE_SIZE, CIRCLE_SIZE];\n}\n\nfunction panelRect() {\n  return [panelPos.x, panelPos.y, PANEL_W, PANEL_H];\n}\n\nfunction updatePanelPosition() {\n  const sz = screenSize();\n  const sw = sz[0], sh = sz[1];\n  let px = circlePos.x - PANEL_W - 10;\n  if (px < 8) px = circlePos.x + CIRCLE_SIZE + 10;\n  if (px + PANEL_W > sw - 8) px = sw - PANEL_W - 8;\n  let py = circlePos.y;\n  if (py + PANEL_H > sh - 12) py = sh - PANEL_H - 12;\n  if (py < 12) py = 12;\n  panelPos.x = px;\n  panelPos.y = py;\n  if (panelView) {\n    try { panelView.setFrame_([px, py, PANEL_W, PANEL_H]); } catch (e) {}\n  }\n}\n\nfunction addRow(y, title, id, bg) {\n  try {\n    const lbl = cls(\"UILabel\").alloc().initWithFrame_([8, y, PANEL_W - 16, 26]);\n    lbl.setText_(title);\n    lbl.setTextColor_(makeColor(1, 1, 1, 1));\n    lbl.setBackgroundColor_(bg || makeColor(0.18, 0.22, 0.30, 0.95));\n    lbl.setTextAlignment_(1);\n    lbl.setFont_(cls(\"UIFont\").systemFontOfSize_(12));\n    lbl.layer().setCornerRadius_(6);\n    lbl.layer().setMasksToBounds_(true);\n    lbl.setUserInteractionEnabled_(false);\n    panelView.addSubview_(lbl);\n    buttonRects.push({ id: id, rect: [panelPos.x + 8, panelPos.y + y, PANEL_W - 16, 26] });\n  } catch (e) {}\n}\n\nfunction renderPanel() {\n  if (!panelView) return;\n  buttonRects = [];\n  try {\n    const subs = panelView.subviews();\n    const n = subs && subs.count ? subs.count() : 0;\n    for (let i = n - 1; i >= 0; i--) {\n      try { subs.objectAtIndex_(i).removeFromSuperview(); } catch (e) {}\n    }\n  } catch (e) {}\n\n  const title = cls(\"UILabel\").alloc().initWithFrame_([8, 8, PANEL_W - 16, 22]);\n  title.setText_(\"KickTheModX\");\n  title.setTextColor_(makeColor(0.35, 0.85, 1, 1));\n  title.setTextAlignment_(1);\n  title.setFont_(cls(\"UIFont\").boldSystemFontOfSize_(14));\n  title.setUserInteractionEnabled_(false);\n  panelView.addSubview_(title);\n\n  const hpNames = [\"Off\", \"Instant Kill (1)\", \"High (999999)\"];\n  const rowH = 28;\n  let y = 34;\n  addRow(y, \"Gold: \" + R.gold, \"gold\"); y += rowH;\n  addRow(y, \"Gems: \" + R.gems, \"gems\"); y += rowH;\n  addRow(y, \"Skip-Its: \" + R.skipits, \"skipits\"); y += rowH;\n  addRow(y, \"Spins: \" + R.spins, \"spins\"); y += rowH;\n  addRow(y, \"Unlock All: \" + (R.unlockAll ? \"ON\" : \"OFF\"), \"unlock\", R.unlockAll ? makeColor(0.10, 0.42, 0.22, 0.95) : makeColor(0.35, 0.18, 0.18, 0.95)); y += rowH;\n  addRow(y, \"HP Mode: \" + hpNames[R.hpMode], \"hp\", R.hpMode === 1 ? makeColor(0.55, 0.12, 0.12, 0.95) : (R.hpMode === 2 ? makeColor(0.12, 0.32, 0.55, 0.95) : makeColor(0.18, 0.22, 0.30, 0.95))); y += rowH;\n  addRow(y, \"Apply / Sync Plist\", \"apply\", makeColor(0.20, 0.32, 0.55, 0.98)); y += rowH;\n  addRow(y, \"Close Panel\", \"close\", makeColor(0.32, 0.16, 0.16, 0.95));\n}\n\nfunction setPanelVisible(vis) {\n  menuOpen = !!vis;\n  if (panelView) {\n    try { panelView.setHidden_(!menuOpen); } catch (e) {}\n  }\n  if (circleLabel) {\n    try { circleLabel.setText_(menuOpen ? \"X\" : \"KTX\"); } catch (e) {}\n  }\n  if (menuOpen) {\n    updatePanelPosition();\n    renderPanel();\n  }\n}\n\nfunction handleMenuAction(id) {\n  if (id === \"gold\") R.gold = C.goldValue;\n  else if (id === \"gems\") R.gems = C.gemsValue;\n  else if (id === \"skipits\") R.skipits = C.skipitValue;\n  else if (id === \"spins\") R.spins = C.spinValue;\n  else if (id === \"unlock\") R.unlockAll = !R.unlockAll;\n  else if (id === \"hp\") R.hpMode = (R.hpMode + 1) % 3;\n  else if (id === \"apply\") applyAllToPlist();\n  else if (id === \"close\") { setPanelVisible(false); return; }\n  applyAllToPlist();\n  renderPanel();\n}\n\nfunction createMenu() {\n  if (modWindow || !active || !C.enabled || !C.showButton) return;\n  try {\n    const sz = screenSize();\n    const sw = sz[0], sh = sz[1];\n    circlePos.x = sw - CIRCLE_SIZE - 12;\n    circlePos.y = Math.round(sh * 0.30);\n\n    modWindow = cls(\"UIWindow\").alloc().initWithFrame_([0, 0, sw, sh]);\n    modWindow.setWindowLevel_(2000);\n    modWindow.setBackgroundColor_(makeColor(0, 0, 0, 0));\n    modWindow.setHidden_(false);\n\n    circleView = cls(\"UIView\").alloc().initWithFrame_([circlePos.x, circlePos.y, CIRCLE_SIZE, CIRCLE_SIZE]);\n    circleView.setBackgroundColor_(makeColor(0.16, 0.45, 0.85, 0.92));\n    circleView.layer().setCornerRadius_(CIRCLE_SIZE / 2);\n    circleView.layer().setMasksToBounds_(true);\n    circleView.layer().setBorderWidth_(1.5);\n    circleView.layer().setBorderColor_(makeColor(1, 1, 1, 0.65));\n    circleView.setUserInteractionEnabled_(false);\n\n    circleLabel = cls(\"UILabel\").alloc().initWithFrame_([0, 0, CIRCLE_SIZE, CIRCLE_SIZE]);\n    circleLabel.setText_(\"KTX\");\n    circleLabel.setTextColor_(makeColor(1, 1, 1, 1));\n    circleLabel.setTextAlignment_(1);\n    circleLabel.setFont_(cls(\"UIFont\").boldSystemFontOfSize_(12));\n    circleLabel.setUserInteractionEnabled_(false);\n    circleView.addSubview_(circleLabel);\n\n    panelView = cls(\"UIView\").alloc().initWithFrame_([0, 0, PANEL_W, PANEL_H]);\n    panelView.setBackgroundColor_(makeColor(0.07, 0.08, 0.11, 0.96));\n    panelView.layer().setCornerRadius_(14);\n    panelView.layer().setMasksToBounds_(true);\n    panelView.layer().setBorderWidth_(1);\n    panelView.layer().setBorderColor_(makeColor(0.35, 0.85, 1, 0.35));\n    panelView.setHidden_(true);\n    panelView.setUserInteractionEnabled_(false);\n\n    modWindow.addSubview_(circleView);\n    modWindow.addSubview_(panelView);\n\n    updatePanelPosition();\n    log(\"KTMX: KickTheModX UI created\");\n  } catch (e) {\n    log(\"KTMX: createMenu err \" + e);\n  }\n}\n\n// Pass touches through unless inside circle or open panel\nhook(\"UIWindow\", \"hitTest:withEvent:\", function(self, point, event) {\n  if (modWindow && self === modWindow) {\n    const p = pointFrom(point);\n    if (inRect(p, circleRect())) return self;\n    if (menuOpen && inRect(p, panelRect())) return self;\n    return null;\n  }\n  return callOrigGlobal(self, \"hitTest:withEvent:\", point, event);\n});\n\nhook(\"UIWindow\", \"touchesBegan:withEvent:\", function(self, touches, event) {\n  if (!modWindow || self !== modWindow) return callOrigGlobal(self, \"touchesBegan:withEvent:\", touches, event);\n  const p = touchPoint(touches);\n  touchStart = p;\n  dragMoved = 0;\n  activeButton = null;\n  if (inRect(p, circleRect())) {\n    dragging = true;\n    dragOffset = [p[0] - circlePos.x, p[1] - circlePos.y];\n    return undefined;\n  }\n  if (menuOpen && inRect(p, panelRect())) {\n    for (let i = 0; i < buttonRects.length; i++) {\n      if (inRect(p, buttonRects[i].rect)) {\n        activeButton = buttonRects[i].id;\n        break;\n      }\n    }\n  }\n  return undefined;\n});\n\nhook(\"UIWindow\", \"touchesMoved:withEvent:\", function(self, touches, event) {\n  if (!modWindow || self !== modWindow) return callOrigGlobal(self, \"touchesMoved:withEvent:\", touches, event);\n  const p = touchPoint(touches);\n  dragMoved += Math.abs(p[0] - touchStart[0]) + Math.abs(p[1] - touchStart[1]);\n  touchStart = p;\n  if (dragging) {\n    const sz = screenSize();\n    const sw = sz[0], sh = sz[1];\n    circlePos.x = Math.max(2, Math.min(sw - CIRCLE_SIZE - 2, p[0] - dragOffset[0]));\n    circlePos.y = Math.max(2, Math.min(sh - CIRCLE_SIZE - 2, p[1] - dragOffset[1]));\n    try { circleView.setFrame_([circlePos.x, circlePos.y, CIRCLE_SIZE, CIRCLE_SIZE]); } catch (e) {}\n    if (menuOpen) updatePanelPosition();\n  }\n  return undefined;\n});\n\nhook(\"UIWindow\", \"touchesEnded:withEvent:\", function(self, touches, event) {\n  if (!modWindow || self !== modWindow) return callOrigGlobal(self, \"touchesEnded:withEvent:\", touches, event);\n  if (dragging) {\n    dragging = false;\n    if (dragMoved < 10) setPanelVisible(!menuOpen);\n  } else if (activeButton) {\n    const id = activeButton;\n    activeButton = null;\n    handleMenuAction(id);\n  }\n  return undefined;\n});\n\nhook(\"UIWindow\", \"touchesCancelled:withEvent:\", function(self, touches, event) {\n  if (!modWindow || self !== modWindow) return callOrigGlobal(self, \"touchesCancelled:withEvent:\", touches, event);\n  dragging = false;\n  activeButton = null;\n  return undefined;\n});\n\nreloadPrefs();\nlog(\"KickTheModX 1.1.0 loaded. gold=\" + R.gold + \" gems=\" + R.gems);\ncreateMenu();\nif (C.autoApply) applyAllToPlist();\n\nonPrefs(function() {\n  reloadPrefs();\n  if (!C.enabled || !C.showButton) {\n    if (modWindow) { try { modWindow.setHidden_(true); } catch (e) {} }\n  } else {\n    if (modWindow) { try { modWindow.setHidden_(false); } catch (e) {} } else createMenu();\n  }\n});\n\nonSwitch(function(state) { active = state; });\n\n// Keep window attached if UIKit recreates key window / app resumes\nevery(2, function() {\n  if (!active || !C.enabled) return;\n  if (!modWindow && C.showButton) createMenu();\n  if (modWindow) {\n    try {\n      if (modWindow.isHidden()) modWindow.setHidden_(false);\n      const subs = modWindow.subviews();\n      if (!subs || subs.count() === 0) {\n        modWindow = null;\n        createMenu();\n      }\n    } catch (e) {}\n  }\n});\n\nevery(10, function() {\n  if (diag.reads > 0) {\n    log(\"KTMX diag: reads=\" + diag.reads + \" overrides=\" + diag.overrides + \" writes=\" + diag.writes);\n  }\n});\n",
-      "app": "com.chillfleet.buddy"
-    }
-  ]
+// KickTheModX 1.1.1 — fixed hook signature (self, orig, ...args) + makeKeyAndVisible
+
+let active = true;
+let C = {};
+let diag = { reads: 0, overrides: 0, writes: 0, err: 0 };
+
+const R = {
+  gold: 999999999999999,
+  gems: 999999999999999,
+  skipits: 999999999999999,
+  spins: 999999999999999,
+  hpMode: 0,
+  unlockAll: true,
+  piggy: true,
+  stats: true
+};
+
+function reloadPrefs() {
+  C = {
+    enabled: pref("enabled") === undefined ? true : !!pref("enabled"),
+    showButton: pref("showButton") === undefined ? true : !!pref("showButton"),
+    goldValue: Number(pref("goldValue") || 999999999999999),
+    gemsValue: Number(pref("gemsValue") || 999999999999999),
+    skipitValue: Number(pref("skipitValue") || 999999999999999),
+    spinValue: Number(pref("spinValue") || 999999999999999),
+    autoApply: pref("autoApply") === undefined ? true : !!pref("autoApply")
+  };
+  R.gold = C.goldValue;
+  R.gems = C.gemsValue;
+  R.skipits = C.skipitValue;
+  R.spins = C.spinValue;
 }
+
+function makeColor(r, g, b, a) {
+  return cls("UIColor").colorWithRed_green_blue_alpha_(r, g, b, a);
+}
+
+// Helper to call original with correct signature
+function callOrig(self, orig, sel, args) {
+  if (typeof orig === "function") {
+    return orig.apply(self, args);
+  }
+  return undefined;
+}
+
+const NUM_KEYS = {
+  "gemsCount": "gems",
+  "goldCount": "gold",
+  "skipitsCount": "skipits",
+  "slotsSpinsCount": "spins",
+  "frogTransformation": "stats",
+  "GameRatedCount": "stats",
+  "grenadeExplosionCount": "stats",
+  "guillotineDecapitations": "stats",
+  "gunSalutesUsedCount": "stats",
+  "ripResurrection": "stats",
+  "sessionIndex": "stats",
+  "shellGameBestResult": "stats",
+  "shellGameTotalFindingCount": "stats",
+  "shotsCount": "stats",
+  "slotsTotal4Plays": "stats",
+  "slotsTotal4Wins": "stats",
+  "current_ko_count": "stats",
+  "KOCountTodayBase": "stats",
+  "BonusLevelsKoCountOffset": "stats",
+  "AdBonusLevelKOOffset": "stats",
+  "TimerBonusLevelKOOffset": "stats",
+  "tickets_amount_": "spins",
+  "slots_spins_number_": "spins",
+  "WheelOfFortuneSpinCount": "spins",
+  "WheelOfFortuneAdSpinCount": "spins",
+  "piggy_bank_collected_gold_": "piggy",
+  "piggy_bank_collected_gems_": "piggy",
+  "TotalSpendGold": "stats",
+  "TotalSpendBucks": "stats",
+  "TotalSpendBuddyBucks": "stats"
+};
+
+const ZERO_KEYS = [
+  "WheelOfFortuneNoFreeSpin",
+  "WheelOfFortuneNoRVSpin",
+  "WheelOfFortuneNextRVSpin"
+];
+
+const TRUE_KEYS = [
+  "was_skipit_purchased",
+  "was_skipit_purchased_",
+  "piggy_bank_purchased",
+  "piggy_bank_purchased_",
+  "item_progress_purchased_",
+  "slots_tutor_ready",
+  "game_rated_1_9_0_6081",
+  "UserDefaultsBloodUnlocked_",
+  "DiamondMemberhsipUnlockLogged",
+  "cascade_ko_reward_available",
+  "cascade_ko_reward_claimed",
+  "new_subscription_",
+  "after_subscription_",
+  "UserDefaultsSubscriptionOnDoybleFoolShowed_"
+];
+
+function healthValue() {
+  if (!active || !C.enabled) return null;
+  if (R.hpMode === 1) return 1;
+  if (R.hpMode === 2) return 999999;
+  return null;
+}
+
+function numberOverride(key) {
+  if (!active || !C.enabled) return null;
+  if (key === "health") return healthValue();
+  const cat = NUM_KEYS[key];
+  if (!cat) {
+    if (ZERO_KEYS.indexOf(key) !== -1) return 0;
+    return null;
+  }
+  if (key === "gemsCount") return R.gems;
+  if (key === "goldCount") return R.gold;
+  if (key === "skipitsCount") return R.skipits;
+  if (key === "slotsSpinsCount") return R.spins;
+  if (cat === "spins") return R.spins;
+  if (cat === "piggy") return R.piggy ? R.gold : null;
+  if (cat === "stats") return R.stats ? 999999 : null;
+  return R.gold;
+}
+
+function boolOverride(key) {
+  if (!active || !C.enabled) return null;
+  if (key === "health") return null;
+  if (TRUE_KEYS.indexOf(key) !== -1) {
+    if (key.indexOf("skipit") !== -1) return true;
+    if (key.indexOf("subscription") !== -1) return R.unlockAll ? true : null;
+    if (key.indexOf("cascade_ko") === 0) return R.stats ? true : null;
+    return true;
+  }
+  if (R.unlockAll && key.indexOf("game_type_unlocked_") === 0) return true;
+  return null;
+}
+
+function writeDefaults(key, value, isBool) {
+  try {
+    const d = cls("NSUserDefaults").standardUserDefaults();
+    if (!d) return;
+    if (isBool) {
+      d.setBool_forKey_(!!value, key);
+    } else if (typeof value === "number" && Math.abs(value) > 2147483647) {
+      const num = cls("NSNumber").numberWithLongLong_(Math.round(value));
+      d.setObject_forKey_(num, key);
+    } else {
+      d.setObject_forKey_(value, key);
+    }
+    d.synchronize();
+  } catch (e) {
+    log("KTMX: writeDefaults err " + key + ": " + e);
+  }
+}
+
+function applyAllToPlist() {
+  writeDefaults("goldCount", R.gold, false);
+  writeDefaults("gemsCount", R.gems, false);
+  writeDefaults("skipitsCount", R.skipits, false);
+  writeDefaults("was_skipit_purchased", true, true);
+  writeDefaults("was_skipit_purchased_", true, true);
+  writeDefaults("slotsSpinsCount", R.spins, false);
+  writeDefaults("tickets_amount_", R.spins, false);
+  writeDefaults("slots_spins_number_", R.spins, false);
+  writeDefaults("WheelOfFortuneSpinCount", R.spins, false);
+  writeDefaults("WheelOfFortuneAdSpinCount", R.spins, false);
+  if (R.hpMode === 1) writeDefaults("health", 1, false);
+  if (R.hpMode === 2) writeDefaults("health", 999999, false);
+  log("KTMX: applied to plist. gold=" + R.gold + " gems=" + R.gems + " skipits=" + R.skipits + " hpMode=" + R.hpMode);
+}
+
+// --- Hooks with correct signature (self, orig, ...args) ---
+hook("NSUserDefaults", "integerForKey:", function(self, orig, key) {
+  diag.reads++;
+  const nv = numberOverride(key);
+  if (nv !== null) { diag.overrides++; return nv; }
+  return callOrig(self, orig, "integerForKey:", [key]);
+});
+
+hook("NSUserDefaults", "doubleForKey:", function(self, orig, key) {
+  diag.reads++;
+  const nv = numberOverride(key);
+  if (nv !== null) { diag.overrides++; return nv; }
+  return callOrig(self, orig, "doubleForKey:", [key]);
+});
+
+hook("NSUserDefaults", "floatForKey:", function(self, orig, key) {
+  diag.reads++;
+  const nv = numberOverride(key);
+  if (nv !== null) { diag.overrides++; return nv; }
+  return callOrig(self, orig, "floatForKey:", [key]);
+});
+
+hook("NSUserDefaults", "boolForKey:", function(self, orig, key) {
+  diag.reads++;
+  const bv = boolOverride(key);
+  if (bv !== null) { diag.overrides++; return bv; }
+  return callOrig(self, orig, "boolForKey:", [key]);
+});
+
+hook("NSUserDefaults", "objectForKey:", function(self, orig, key) {
+  diag.reads++;
+  const nv = numberOverride(key);
+  if (nv !== null) {
+    diag.overrides++;
+    try { return cls("NSNumber").numberWithLongLong_(Math.round(nv)); } catch (e) {}
+    return nv;
+  }
+  const bv = boolOverride(key);
+  if (bv !== null) {
+    try { return cls("NSNumber").numberWithBool_(true); } catch (e) {}
+    return true;
+  }
+  return callOrig(self, orig, "objectForKey:", [key]);
+});
+
+hook("NSUserDefaults", "setInteger:forKey:", function(self, orig, val, key) {
+  const nv = numberOverride(key);
+  if (nv !== null) { diag.writes++; return callOrig(self, orig, "setInteger:forKey:", [Math.round(nv), key]); }
+  return callOrig(self, orig, "setInteger:forKey:", [val, key]);
+});
+
+hook("NSUserDefaults", "setDouble:forKey:", function(self, orig, val, key) {
+  const nv = numberOverride(key);
+  if (nv !== null) { diag.writes++; return callOrig(self, orig, "setDouble:forKey:", [nv, key]); }
+  return callOrig(self, orig, "setDouble:forKey:", [val, key]);
+});
+
+hook("NSUserDefaults", "setObject:forKey:", function(self, orig, obj, key) {
+  const nv = numberOverride(key);
+  if (nv !== null) {
+    diag.writes++;
+    try { return callOrig(self, orig, "setObject:forKey:", [cls("NSNumber").numberWithLongLong_(Math.round(nv)), key]); } catch (e) {}
+  }
+  const bv = boolOverride(key);
+  if (bv !== null) {
+    diag.writes++;
+    try { return callOrig(self, orig, "setObject:forKey:", [cls("NSNumber").numberWithBool_(true), key]); } catch (e) {}
+  }
+  return callOrig(self, orig, "setObject:forKey:", [obj, key]);
+});
+
+// --- UI ---
+let modWindow = null;
+let circleView = null;
+let circleLabel = null;
+let panelView = null;
+let menuOpen = false;
+let circlePos = { x: 0, y: 0 };
+let panelPos = { x: 0, y: 0 };
+let dragging = false;
+let dragOffset = [0, 0];
+let dragMoved = 0;
+let touchStart = [0, 0];
+let buttonRects = [];
+let activeButton = null;
+const CIRCLE_SIZE = 56;
+const PANEL_W = 210;
+const PANEL_H = 296;
+
+function screenSize() {
+  const sw = device.width || 428;
+  const sh = device.height || 926;
+  return [sw, sh];
+}
+
+function pointFrom(arg) {
+  if (!arg) return [0, 0];
+  try {
+    if (typeof arg[0] === "number") return [arg[0], arg[1]];
+    if (typeof arg.x === "number") return [arg.x, arg.y];
+    if (typeof arg.x === "function") return [arg.x(), arg.y()];
+  } catch (e) {}
+  return [0, 0];
+}
+
+function touchPoint(touches) {
+  try {
+    const t = touches.anyObject ? touches.anyObject() : (touches[0] || null);
+    if (!t) return [0, 0];
+    return pointFrom(t.locationInView_(modWindow));
+  } catch (e) {}
+  return [0, 0];
+}
+
+function inRect(p, r) {
+  return p[0] >= r[0] && p[1] >= r[1] && p[0] <= r[0] + r[2] && p[1] <= r[1] + r[3];
+}
+
+function circleRect() {
+  return [circlePos.x, circlePos.y, CIRCLE_SIZE, CIRCLE_SIZE];
+}
+
+function panelRect() {
+  return [panelPos.x, panelPos.y, PANEL_W, PANEL_H];
+}
+
+function updatePanelPosition() {
+  const sz = screenSize();
+  const sw = sz[0], sh = sz[1];
+  let px = circlePos.x - PANEL_W - 10;
+  if (px < 8) px = circlePos.x + CIRCLE_SIZE + 10;
+  if (px + PANEL_W > sw - 8) px = sw - PANEL_W - 8;
+  let py = circlePos.y;
+  if (py + PANEL_H > sh - 12) py = sh - PANEL_H - 12;
+  if (py < 12) py = 12;
+  panelPos.x = px;
+  panelPos.y = py;
+  if (panelView) {
+    try { panelView.setFrame_([px, py, PANEL_W, PANEL_H]); } catch (e) {}
+  }
+}
+
+function addRow(y, title, id, bg) {
+  try {
+    const lbl = cls("UILabel").alloc().initWithFrame_([8, y, PANEL_W - 16, 26]);
+    lbl.setText_(title);
+    lbl.setTextColor_(makeColor(1, 1, 1, 1));
+    lbl.setBackgroundColor_(bg || makeColor(0.18, 0.22, 0.30, 0.95));
+    lbl.setTextAlignment_(1);
+    lbl.setFont_(cls("UIFont").systemFontOfSize_(12));
+    lbl.layer().setCornerRadius_(6);
+    lbl.layer().setMasksToBounds_(true);
+    lbl.setUserInteractionEnabled_(false);
+    panelView.addSubview_(lbl);
+    buttonRects.push({ id: id, rect: [panelPos.x + 8, panelPos.y + y, PANEL_W - 16, 26] });
+  } catch (e) {}
+}
+
+function renderPanel() {
+  if (!panelView) return;
+  buttonRects = [];
+  try {
+    const subs = panelView.subviews();
+    const n = subs && subs.count ? subs.count() : 0;
+    for (let i = n - 1; i >= 0; i--) {
+      try { subs.objectAtIndex_(i).removeFromSuperview(); } catch (e) {}
+    }
+  } catch (e) {}
+
+  const title = cls("UILabel").alloc().initWithFrame_([8, 8, PANEL_W - 16, 22]);
+  title.setText_("KickTheModX");
+  title.setTextColor_(makeColor(0.35, 0.85, 1, 1));
+  title.setTextAlignment_(1);
+  title.setFont_(cls("UIFont").boldSystemFontOfSize_(14));
+  title.setUserInteractionEnabled_(false);
+  panelView.addSubview_(title);
+
+  const hpNames = ["Off", "Instant Kill (1)", "High (999999)"];
+  const rowH = 28;
+  let y = 34;
+  addRow(y, "Gold: " + R.gold, "gold"); y += rowH;
+  addRow(y, "Gems: " + R.gems, "gems"); y += rowH;
+  addRow(y, "Skip-Its: " + R.skipits, "skipits"); y += rowH;
+  addRow(y, "Spins: " + R.spins, "spins"); y += rowH;
+  addRow(y, "Unlock All: " + (R.unlockAll ? "ON" : "OFF"), "unlock", R.unlockAll ? makeColor(0.10, 0.42, 0.22, 0.95) : makeColor(0.35, 0.18, 0.18, 0.95)); y += rowH;
+  addRow(y, "HP Mode: " + hpNames[R.hpMode], "hp", R.hpMode === 1 ? makeColor(0.55, 0.12, 0.12, 0.95) : (R.hpMode === 2 ? makeColor(0.12, 0.32, 0.55, 0.95) : makeColor(0.18, 0.22, 0.30, 0.95))); y += rowH;
+  addRow(y, "Apply / Sync Plist", "apply", makeColor(0.20, 0.32, 0.55, 0.98)); y += rowH;
+  addRow(y, "Close Panel", "close", makeColor(0.32, 0.16, 0.16, 0.95));
+}
+
+function setPanelVisible(vis) {
+  menuOpen = !!vis;
+  if (panelView) {
+    try { panelView.setHidden_(!menuOpen); } catch (e) {}
+  }
+  if (circleLabel) {
+    try { circleLabel.setText_(menuOpen ? "X" : "KTX"); } catch (e) {}
+  }
+  if (menuOpen) {
+    updatePanelPosition();
+    renderPanel();
+  }
+}
+
+function handleMenuAction(id) {
+  if (id === "gold") R.gold = C.goldValue;
+  else if (id === "gems") R.gems = C.gemsValue;
+  else if (id === "skipits") R.skipits = C.skipitValue;
+  else if (id === "spins") R.spins = C.spinValue;
+  else if (id === "unlock") R.unlockAll = !R.unlockAll;
+  else if (id === "hp") R.hpMode = (R.hpMode + 1) % 3;
+  else if (id === "apply") applyAllToPlist();
+  else if (id === "close") { setPanelVisible(false); return; }
+  applyAllToPlist();
+  renderPanel();
+}
+
+function createMenu() {
+  if (modWindow || !active || !C.enabled || !C.showButton) return;
+  try {
+    const sz = screenSize();
+    const sw = sz[0], sh = sz[1];
+    circlePos.x = sw - CIRCLE_SIZE - 12;
+    circlePos.y = Math.round(sh * 0.30);
+
+    modWindow = cls("UIWindow").alloc().initWithFrame_([0, 0, sw, sh]);
+    modWindow.setWindowLevel_(2000);
+    modWindow.setBackgroundColor_(makeColor(0, 0, 0, 0));
+    modWindow.setHidden_(false);
+
+    circleView = cls("UIView").alloc().initWithFrame_([circlePos.x, circlePos.y, CIRCLE_SIZE, CIRCLE_SIZE]);
+    circleView.setBackgroundColor_(makeColor(0.16, 0.45, 0.85, 0.92));
+    circleView.layer().setCornerRadius_(CIRCLE_SIZE / 2);
+    circleView.layer().setMasksToBounds_(true);
+    circleView.layer().setBorderWidth_(1.5);
+    circleView.layer().setBorderColor_(makeColor(1, 1, 1, 0.65));
+    circleView.setUserInteractionEnabled_(false);
+
+    circleLabel = cls("UILabel").alloc().initWithFrame_([0, 0, CIRCLE_SIZE, CIRCLE_SIZE]);
+    circleLabel.setText_("KTX");
+    circleLabel.setTextColor_(makeColor(1, 1, 1, 1));
+    circleLabel.setTextAlignment_(1);
+    circleLabel.setFont_(cls("UIFont").boldSystemFontOfSize_(12));
+    circleLabel.setUserInteractionEnabled_(false);
+    circleView.addSubview_(circleLabel);
+
+    panelView = cls("UIView").alloc().initWithFrame_([0, 0, PANEL_W, PANEL_H]);
+    panelView.setBackgroundColor_(makeColor(0.07, 0.08, 0.11, 0.96));
+    panelView.layer().setCornerRadius_(14);
+    panelView.layer().setMasksToBounds_(true);
+    panelView.layer().setBorderWidth_(1);
+    panelView.layer().setBorderColor_(makeColor(0.35, 0.85, 1, 0.35));
+    panelView.setHidden_(true);
+    panelView.setUserInteractionEnabled_(false);
+
+    modWindow.addSubview_(circleView);
+    modWindow.addSubview_(panelView);
+
+    updatePanelPosition();
+
+    // --- CRITICAL: make window key and visible ---
+    try {
+      modWindow.makeKeyAndVisible();
+      log("KTMX: window made key and visible");
+    } catch (e) {
+      log("KTMX: makeKeyAndVisible err " + e);
+    }
+
+    log("KTMX: KickTheModX UI created");
+  } catch (e) {
+    log("KTMX: createMenu err " + e);
+  }
+}
+
+// Pass-through hitTest
+hook("UIWindow", "hitTest:withEvent:", function(self, orig, point, event) {
+  if (modWindow && self === modWindow) {
+    const p = pointFrom(point);
+    if (inRect(p, circleRect())) return self;
+    if (menuOpen && inRect(p, panelRect())) return self;
+    return null;
+  }
+  return callOrig(self, orig, "hitTest:withEvent:", [point, event]);
+});
+
+hook("UIWindow", "touchesBegan:withEvent:", function(self, orig, touches, event) {
+  if (!modWindow || self !== modWindow) return callOrig(self, orig, "touchesBegan:withEvent:", [touches, event]);
+  const p = touchPoint(touches);
+  touchStart = p;
+  dragMoved = 0;
+  activeButton = null;
+  if (inRect(p, circleRect())) {
+    dragging = true;
+    dragOffset = [p[0] - circlePos.x, p[1] - circlePos.y];
+    return undefined;
+  }
+  if (menuOpen && inRect(p, panelRect())) {
+    for (let i = 0; i < buttonRects.length; i++) {
+      if (inRect(p, buttonRects[i].rect)) {
+        activeButton = buttonRects[i].id;
+        break;
+      }
+    }
+  }
+  return undefined;
+});
+
+hook("UIWindow", "touchesMoved:withEvent:", function(self, orig, touches, event) {
+  if (!modWindow || self !== modWindow) return callOrig(self, orig, "touchesMoved:withEvent:", [touches, event]);
+  const p = touchPoint(touches);
+  dragMoved += Math.abs(p[0] - touchStart[0]) + Math.abs(p[1] - touchStart[1]);
+  touchStart = p;
+  if (dragging) {
+    const sz = screenSize();
+    const sw = sz[0], sh = sz[1];
+    circlePos.x = Math.max(2, Math.min(sw - CIRCLE_SIZE - 2, p[0] - dragOffset[0]));
+    circlePos.y = Math.max(2, Math.min(sh - CIRCLE_SIZE - 2, p[1] - dragOffset[1]));
+    try { circleView.setFrame_([circlePos.x, circlePos.y, CIRCLE_SIZE, CIRCLE_SIZE]); } catch (e) {}
+    if (menuOpen) updatePanelPosition();
+  }
+  return undefined;
+});
+
+hook("UIWindow", "touchesEnded:withEvent:", function(self, orig, touches, event) {
+  if (!modWindow || self !== modWindow) return callOrig(self, orig, "touchesEnded:withEvent:", [touches, event]);
+  if (dragging) {
+    dragging = false;
+    if (dragMoved < 10) setPanelVisible(!menuOpen);
+  } else if (activeButton) {
+    const id = activeButton;
+    activeButton = null;
+    handleMenuAction(id);
+  }
+  return undefined;
+});
+
+hook("UIWindow", "touchesCancelled:withEvent:", function(self, orig, touches, event) {
+  if (!modWindow || self !== modWindow) return callOrig(self, orig, "touchesCancelled:withEvent:", [touches, event]);
+  dragging = false;
+  activeButton = null;
+  return undefined;
+});
+
+reloadPrefs();
+log("KickTheModX 1.1.1 loaded. gold=" + R.gold + " gems=" + R.gems);
+createMenu();
+if (C.autoApply) applyAllToPlist();
+
+onPrefs(function() {
+  reloadPrefs();
+  if (!C.enabled || !C.showButton) {
+    if (modWindow) { try { modWindow.setHidden_(true); } catch (e) {} }
+  } else {
+    if (modWindow) { try { modWindow.setHidden_(false); } catch (e) {} } else createMenu();
+  }
+});
+
+onSwitch(function(state) { active = state; });
+
+every(2, function() {
+  if (!active || !C.enabled) return;
+  if (!modWindow && C.showButton) createMenu();
+  if (modWindow) {
+    try {
+      if (modWindow.isHidden()) modWindow.setHidden_(false);
+      const subs = modWindow.subviews();
+      if (!subs || subs.count() === 0) {
+        modWindow = null;
+        createMenu();
+      }
+    } catch (e) {}
+  }
+});
+
+every(10, function() {
+  if (diag.reads > 0) {
+    log("KTMX diag: reads=" + diag.reads + " overrides=" + diag.overrides + " writes=" + diag.writes);
+  }
+});
