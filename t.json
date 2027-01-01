@@ -1,0 +1,16 @@
+{
+  "name": "Fix FlagFlipper laraPrefsPadding",
+  "version": "1.0.0",
+  "description": "Scans /private/var/preferences/FeatureFlags/Domain/*.plist, backs up matching files, and removes the invalid laraPrefsPadding entry that breaks FlagFlipper refresh.",
+  "author": "Rok",
+  "scripts": [
+    {
+      "id": "remove-lara-prefs-padding",
+      "name": "Remove laraPrefsPadding",
+      "description": "Backs up and strips laraPrefsPadding from FeatureFlags domain plists.",
+      "type": "shell",
+      "requiresRoot": false,
+      "code": "#!/bin/sh\nDOMAIN_DIR=\"/private/var/preferences/FeatureFlags/Domain\"\nBACKUP_DIR=\"/tmp/ff_domain_backup_$(date +%s)\"\nBAD_KEY=\"laraPrefsPadding\"\n\nif [ ! -d \"$DOMAIN_DIR\" ]; then\n  echo \"Error: $DOMAIN_DIR not found.\"\n  exit 1\nfi\n\nmkdir -p \"$BACKUP_DIR\"\nfound=0\n\nfor plist in \"$DOMAIN_DIR\"/*.plist; do\n  [ -e \"$plist\" ] || continue\n  if grep -q \"$BAD_KEY\" \"$plist\" 2>/dev/null || (command -v plutil >/dev/null 2>&1 && plutil -p \"$plist\" 2>/dev/null | grep -q \"$BAD_KEY\"); then\n    found=$((found + 1))\n    name=\"$(basename \"$plist\")\"\n    cp -p \"$plist\" \"$BACKUP_DIR/$name.bak\"\n    echo \"Found $BAD_KEY in $name (backup: $BACKUP_DIR/$name.bak)\"\n    if command -v plutil >/dev/null 2>&1; then\n      plutil -remove \"$BAD_KEY\" \"$plist\" 2>/dev/null && echo \"Removed $BAD_KEY from $name\" || echo \"Nested key in $name — check backup.\"\n    elif command -v PlistBuddy >/dev/null 2>&1; then\n      PlistBuddy -c \"Delete :$BAD_KEY\" \"$plist\" 2>/dev/null && echo \"Removed $BAD_KEY from $name\"\n    else\n      tmp=\"${plist}.tmp\"\n      grep -v \"$BAD_KEY\" \"$plist\" > \"$tmp\" && mv \"$tmp\" \"$plist\"\n      echo \"Filtered $BAD_KEY from $name\"\n    fi\n  fi\ndone\n\nif [ \"$found\" -eq 0 ]; then\n  echo \"No $BAD_KEY entries found.\"\nelse\n  echo \"Done. Backups saved in $BACKUP_DIR. Reopen FlagFlipper and tap Refresh.\"\nfi\n"
+    }
+  ]
+}
