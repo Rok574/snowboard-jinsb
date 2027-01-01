@@ -1,65 +1,29 @@
 {
   "name": "iOS 18 Animations Repo",
-  "description": "v3.6: finds and tunes the springs that exist on your iOS version.",
+  "description": "4.0: rebuilt with no hooks. Tunes Apple's own app, unlock, switcher and folder animations.",
   "packages": [
     {
       "id": "com.rok.ios18anims",
       "name": "iOS 18 Animations",
-      "version": "3.6",
+      "version": "4.0",
       "author": "Rok",
-      "description": "v3.6: finds and tunes the springs that exist on your iOS version.",
+      "description": "4.0: rebuilt with no hooks. Tunes Apple's own app, unlock, switcher and folder animations.",
       "section": "Animations",
       "prefs": [
         {
-          "key": "profile",
-          "title": "Motion profile",
+          "key": "style",
+          "title": "Style",
           "kind": "choice",
-          "default": "iOS 18",
+          "default": "Match video",
           "options": [
-            "iOS 18",
-            "iOS 18 Snappy",
-            "iOS 17 Classic",
-            "Custom"
+            "Match video",
+            "Feels like 2.1",
+            "Apple default"
           ]
         },
         {
-          "key": "unlockStyle",
-          "title": "Unlock animation",
-          "kind": "choice",
-          "default": "iOS 18 Zoom-In",
-          "options": [
-            "iOS 18 Zoom-In",
-            "iOS 18 Snappy",
-            "Off"
-          ]
-        },
-        {
-          "key": "noWobble",
-          "title": "No bounce",
-          "kind": "switch",
-          "default": false
-        },
-        {
-          "key": "enableOpenClose",
-          "title": "App open & close",
-          "kind": "switch",
-          "default": true
-        },
-        {
-          "key": "enableSwitcher",
-          "title": "App switcher",
-          "kind": "switch",
-          "default": true
-        },
-        {
-          "key": "enableFolders",
-          "title": "Folders",
-          "kind": "switch",
-          "default": true
-        },
-        {
-          "key": "springSpeed",
-          "title": "Custom speed (%)",
+          "key": "appSpeed",
+          "title": "App speed (%)",
           "kind": "slider",
           "default": 100,
           "min": 60,
@@ -67,26 +31,65 @@
           "step": 5
         },
         {
-          "key": "damping",
-          "title": "Custom damping (100 = no bounce)",
+          "key": "unlockSpeed",
+          "title": "Unlock speed (%)",
           "kind": "slider",
-          "default": 88,
-          "min": 80,
-          "max": 100,
+          "default": 100,
+          "min": 60,
+          "max": 160,
+          "step": 5
+        },
+        {
+          "key": "bounce",
+          "title": "Extra bounce (%)",
+          "kind": "slider",
+          "default": 0,
+          "min": 0,
+          "max": 15,
           "step": 1
         },
         {
-          "key": "debugLog",
-          "title": "Debug log",
+          "key": "openClose",
+          "title": "App open & close",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "unlock",
+          "title": "Unlock fly-in",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "switcher",
+          "title": "App switcher",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "folders",
+          "title": "Folders (experimental)",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "homeZoom",
+          "title": "Home Screen zoom",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "banners",
+          "title": "Notification banners",
           "kind": "switch",
           "default": true
         },
         {
           "kind": "note",
-          "title": "After a respring, apply the tweaks again."
+          "title": "Updating from 3.x: respring once, then Inject again."
         }
       ],
-      "script": "// iOS 18 Animations 3.0\n// Values are set once (load, prefs change, settings reset). No per-frame,\n// getter or corner-radius hooks.\n// \"iOS 18\" open, close and unlock timing estimated from a reference video.\n\nlet active = true;\nlet C = {};\nlet saved = {};      // tag -> original values, for restore\nlet found = {}, missing = {};\n\n// [response, damping]\nconst PROFILES = {\n  \"iOS 18\": { open: [0.41, 0.88], close: [0.39, 0.90], layout: [0.38, 0.91], folder: [0.37, 0.91], unlock: [0.28, 1.00] },\n  \"iOS 18 Snappy\": { open: [0.31, 0.93], close: [0.29, 0.94], layout: [0.29, 0.94], folder: [0.28, 0.94], unlock: [0.22, 1.00] },\n  \"iOS 17 Classic\": { open: [0.35, 0.95], close: [0.37, 0.93], layout: [0.36, 0.95], folder: [0.33, 0.95], unlock: [0.44, 0.92] }\n};\n\nfunction val(key, def) { const v = pref(key); return v === undefined || v === null ? def : v; }\n\nfunction reloadPrefs() {\n  const name = String(val(\"profile\", \"iOS 18\"));\n  const speed = Math.max(0.6, Math.min(1.6, Number(val(\"springSpeed\", 100)) / 100));\n  const damp = Math.max(0.8, Math.min(1, Number(val(\"damping\", 88)) / 100));\n  const noWobble = !!val(\"noWobble\", false);\n  const base = PROFILES[name] || PROFILES[\"iOS 18\"];\n  const p = {};\n  Object.keys(base).forEach(k => {\n    let r = base[k][0], d = base[k][1];\n    if (name === \"Custom\") { r = r / speed; d = damp; }\n    p[k] = [r, noWobble ? 1 : d];\n  });\n  C = {\n    name: name, p: p,\n    unlockStyle: String(val(\"unlockStyle\", \"iOS 18 Zoom-In\")),\n    openClose: !!val(\"enableOpenClose\", true),\n    switcher: !!val(\"enableSwitcher\", true),\n    folders: !!val(\"enableFolders\", true),\n    debug: !!val(\"debugLog\", true)\n  };\n}\n\n// Reads obj.name() safely; records what exists on this iOS version.\nfunction child(obj, name, tag) {\n  try {\n    if (obj && obj[name]) {\n      const c = obj[name]();\n      if (c) { found[tag] = true; return c; }\n    }\n  } catch (e) {}\n  missing[tag] = true;\n  return null;\n}\n\nfunction spring(parent, name, key, tag) {\n  const s = child(parent, name, tag);\n  if (!s) return;\n  try {\n    if (!s.setResponse_ || !s.setDampingRatio_) return;\n    if (!saved[tag] && s.response && s.dampingRatio) saved[tag] = { s: s, r: s.response(), d: s.dampingRatio() };\n    s.setDampingRatio_(C.p[key][1]);\n    s.setResponse_(C.p[key][0]);\n  } catch (e) { if (C.debug) log(\"[iOS18Anim] failed\", tag, String(e)); }\n}\n\nfunction tuneSwitcher(a) {\n  if (!a || !active) return;\n  if (C.openClose) {\n    spring(a, \"zoomDownSettings\", \"open\", \"sw.zoomDown\");\n    spring(a, \"launchSettings\", \"open\", \"sw.launch\");\n    spring(a, \"zoomUpSettings\", \"close\", \"sw.zoomUp\");\n    spring(a, \"iconZoomFloatingDockSettings\", \"close\", \"sw.dock\");\n  }\n  if (C.switcher) {\n    spring(a, \"layoutSettings\", \"layout\", \"sw.layout\");\n    spring(a, \"cardFlyInSettings\", \"layout\", \"sw.cardFlyIn\");\n    spring(a, \"homeScreenScaleInSwitchSpec\", \"layout\", \"sw.homeScale\");\n    spring(a, \"homeScreenOpacityInSwitchSpec\", \"layout\", \"sw.homeOpacity\");\n  }\n}\n\nfunction root(domain) {\n  try {\n    const d = cls(domain);\n    if (d && d.rootSettings) return d.rootSettings();\n  } catch (e) {}\n  missing[domain] = true;\n  return null;\n}\n\nfunction applyAll() {\n  if (!active) return;\n  // iOS 27.2 has no SBFluidSwitcherDomain, so try the App Switcher domain too.\n  const sw = root(\"SBFluidSwitcherDomain\") || root(\"SBAppSwitcherDomain\");\n  if (sw) tuneSwitcher(child(sw, \"animationSettings\", \"sw.animationSettings\"));\n\n  const hs = root(\"SBHHomeScreenDomain\");\n  const ia = hs && child(hs, \"iconAnimationSettings\", \"hs.iconAnimation\");\n  if (ia && C.openClose) {\n    const cz = child(ia, \"crossfadeZoomSettings\", \"hs.crossfadeZoom\");\n    if (cz) spring(cz, \"centralAnimationSettings\", \"open\", \"hs.crossfade.central\");\n    const sz = child(ia, \"scaleZoomSettings\", \"hs.scaleZoom\");\n    if (sz) spring(sz, \"crossfadeSettings\", \"open\", \"hs.scale.crossfade\");\n  }\n  if (ia && C.folders) {\n    const fz = child(ia, \"folderZoomSettings\", \"hs.folderZoom\");\n    if (fz) {\n      spring(fz, \"centralAnimationSettings\", \"folder\", \"folder.central\");\n      spring(fz, \"innerFolderFadeSettings\", \"folder\", \"folder.fade\");\n    }\n  }\n}\n\n// ---- Auto-discovery: walk the real settings tree and tune every fluid spring ----\nfunction setterNames(o) {\n  const own = String(o._shortMethodDescription()).split(/in (?:PTSettings|_UISettings|NSObject)\\b/)[0];\n  return (own.match(/ set[A-Z]\\w*:/g) || []).map(x => x.slice(4, -1));\n}\n\nfunction keyFor(path) {\n  if (/folder/i.test(path)) return \"folder\";\n  if (/zoomUp|close|dismiss|toHome/i.test(path)) return \"close\";\n  if (/zoom|launch|open|icon/i.test(path)) return \"open\";\n  return \"layout\";\n}\n\nfunction walk(o, path, depth, seen) {\n  let names = [];\n  try { names = setterNames(o); } catch (e) { return; }\n  names.forEach(n => {\n    if (!/(Settings|Spec)$/.test(n)) return;\n    try {\n      const child = o[n.charAt(0).toLowerCase() + n.slice(1)]();\n      if (!child) return;\n      const id = String(child.description());\n      if (seen[id]) return;\n      seen[id] = true;\n      const p = path + \".\" + n;\n      if (/FluidBehaviorSettings/.test(id)) {\n        const key = keyFor(p);\n        if ((key === \"folder\" && !C.folders) || (key === \"layout\" && !C.switcher) ||\n            ((key === \"open\" || key === \"close\") && !C.openClose)) return;\n        if (!saved[p]) saved[p] = { s: child, r: child.response(), d: child.dampingRatio() };\n        child.setDampingRatio_(C.p[key][1]);\n        child.setResponse_(C.p[key][0]);\n        if (C.debug) log(\"[iOS18Anim] TUNED\", p, key);\n      } else if (depth < 3) {\n        walk(child, p, depth + 1, seen);\n      }\n    } catch (e) { if (C.debug) log(\"[iOS18Anim] skip\", path, n, String(e)); }\n  });\n}\n\nfunction autoTune() {\n  if (!active) return;\n  const seen = {};\n  const sw = root(\"SBAppSwitcherDomain\");\n  if (sw) walk(sw, \"switcher\", 0, seen);\n  const hs = root(\"SBHHomeScreenDomain\");\n  if (hs) walk(hs, \"home\", 0, seen);\n}\n\nfunction restore() {\n  bypass = true;\n  Object.keys(saved).forEach(tag => {\n    const o = saved[tag];\n    try { o.s.setDampingRatio_(o.d); o.s.setResponse_(o.r); } catch (e) {}\n  });\n  bypass = false;\n}\n\nfunction safeHook(clsName, sel, fn) {\n  try {\n    if (cls(clsName)) { hook(clsName, sel, fn); return; }\n  } catch (e) {}\n  missing[clsName + \" \" + sel] = true;\n}\n\n// ---- Global spring hooks (from 2.1): these are what changed the app speed ----\n// Kept tiny (no logging, no bridge calls) to limit lag.\nlet bypass = false;\nfunction tuning() { return active && !bypass && C.openClose && C.p; }\n\nsafeHook(\"SBFFluidBehaviorSettings\", \"setResponse:\", (self, orig, v) => {\n  const n = Number(v);\n  orig(tuning() && n > 0 && n < 1.2 ? Math.min(n, C.p.open[0]) : v);\n});\nsafeHook(\"SBFFluidBehaviorSettings\", \"setDampingRatio:\", (self, orig, v) => {\n  orig(tuning() ? Math.max(Number(v) || 0, C.p.open[1]) : v);\n});\nsafeHook(\"SBFFluidBehaviorSettings\", \"setRetargetImpulse:\", (self, orig, v) => {\n  orig(tuning() ? 0 : v);\n});\nsafeHook(\"SBFFluidBehaviorSettings\", \"setInertialTargetSmoothingRatio:\", (self, orig, v) => {\n  orig(tuning() ? 0 : v);\n});\n\n// Re-apply only when iOS resets a settings object (rare).\nsafeHook(\"SBFluidSwitcherAnimationSettings\", \"setDefaultValues\", (self, orig) => {\n  orig();\n  tuneSwitcher(self);\n});\nsafeHook(\"SBHFolderZoomSettings\", \"setDefaultValues\", (self, orig) => {\n  orig();\n  if (!active || !C.folders) return;\n  spring(self, \"centralAnimationSettings\", \"folder\", \"folder.central\");\n  spring(self, \"innerFolderFadeSettings\", \"folder\", \"folder.fade\");\n});\n\n// ---- Unlock: our own Core Animation spring on the Home Screen layer ----\nfunction makeSpring(keyPath, from, response, damping) {\n  const a = cls(\"CASpringAnimation\").animationWithKeyPath_(keyPath);\n  a.setFromValue_(from);\n  a.setMass_(1);\n  a.setStiffness_(Math.pow(2 * Math.PI / response, 2));\n  a.setDamping_(4 * Math.PI * damping / response);\n  a.setDuration_(a.settlingDuration());\n  return a;\n}\n\nfunction homeView() {\n  const ic = cls(\"SBIconController\").sharedInstance();\n  try {\n    const v = ic.iconManager().rootFolderController().view();\n    if (v) return v;\n  } catch (e) {}\n  return ic.view();\n}\n\nfunction playUnlock(source) {\n  if (!active || C.unlockStyle === \"Off\") return;\n  try {\n    const layer = homeView().layer();\n    const snappy = C.unlockStyle === \"iOS 18 Snappy\";\n    const r = snappy ? 0.22 : C.p.unlock[0];\n    const d = C.p.unlock[1];\n    layer.addAnimation_forKey_(makeSpring(\"transform.scale\", snappy ? 2.5 : 4.0, r, d), \"ios18.scale\");\n    layer.addAnimation_forKey_(makeSpring(\"opacity\", 0, 0.15, 1), \"ios18.fade\");\n    log(\"[iOS18Anim] unlock played via\", source);\n  } catch (e) { log(\"[iOS18Anim] unlock failed via\", source, String(e)); }\n}\n\n// Armed while locked, so pulling down Notification Center doesn't replay it.\nlet armed = true;\n\nsafeHook(\"SBLockScreenManager\", \"lockUIFromSource:withOptions:\", (self, orig, source, options) => {\n  armed = true;\n  return orig(source, options);\n});\n\nsafeHook(\"SBLockScreenManager\", \"_setUILocked:\", (self, orig, locked) => {\n  orig(locked);\n  if (locked && locked !== \"0\") { armed = true; log(\"[iOS18Anim] locked, re-armed\"); }\n});\n\nsafeHook(\"CSCoverSheetViewController\", \"viewWillAppear:\", (self, orig, animated) => {\n  orig(animated);\n  try {\n    const locked = cls(\"SBLockScreenManager\").sharedInstance().isUILocked();\n    log(\"[iOS18Anim] lock screen appearing, locked =\", String(locked));\n    if (locked && locked !== \"0\") armed = true;\n  } catch (e) {}\n});\n\n// Fires as the Lock Screen actually leaves the display.\nsafeHook(\"CSCoverSheetViewController\", \"viewWillDisappear:\", (self, orig, animated) => {\n  orig(animated);\n  log(\"[iOS18Anim] lock screen leaving, armed =\", armed);\n  if (armed) { armed = false; playUnlock(\"viewWillDisappear\"); }\n});\n\n// Backup trigger; a later trigger simply restarts the same animation.\nsafeHook(\"SBLockScreenManager\", \"_finishUIUnlockFromSource:withOptions:\", (self, orig, source, options) => {\n  const result = orig(source, options);\n  if (result !== false && result !== 0) playUnlock(\"finishUIUnlock\");\n  return result;\n});\n\n// Lists the setter names each settings object really has (once, at load).\nfunction names(label, o) {\n  try {\n    const own = String(o._shortMethodDescription()).split(/in (?:PTSettings|_UISettings|NSObject)\\b/)[0];\n    const list = (own.match(/ set[A-Z]\\w*:/g) || []).map(x => x.slice(4, -1));\n    log(\"[iOS18Anim] NAMES\", label, list.join(\", \") || own.slice(0, 1500));\n  } catch (e) { log(\"[iOS18Anim] NAMES\", label, \"error\", String(e)); }\n}\n\nfunction probe() {\n  const sw = root(\"SBAppSwitcherDomain\");\n  if (sw) {\n    names(\"switcher\", sw);\n    try { names(\"switcher.animation\", sw.animationSettings()); } catch (e) {}\n  }\n  const hs = root(\"SBHHomeScreenDomain\");\n  if (hs) {\n    try { names(\"home.iconAnimation\", hs.iconAnimationSettings()); } catch (e) {}\n  }\n}\n\nreloadPrefs();\napplyAll();\nprobe();\nautoTune();\nlog(\"[iOS18Anim] 3.6 loaded:\", C.name, \"on\", device.model, device.system);\nif (C.debug) {\n  log(\"[iOS18Anim] found:\", Object.keys(found).join(\", \") || \"none\");\n  log(\"[iOS18Anim] missing:\", Object.keys(missing).join(\", \") || \"none\");\n}\nonPrefs(() => { restore(); reloadPrefs(); applyAll(); autoTune(); });\nonSwitch(state => { active = state; restore(); reloadPrefs(); if (active) { applyAll(); autoTune(); } });\n"
+      "script": "// iOS 18 Animations 4.0 for jinsb (iOS 27).\n// No hooks and no custom animation layers. Every value is written ahead of time into\n// SpringBoard's own settings, so nothing of this script runs while something animates.\n// Setting names: SBAppSwitcherDomain as used by Bounce It!, CSLockScreenDomain as used\n// by FaceSkip (both by Jond_ie). Folder names are unverified.\n\nconst VERSION = \"4.0\";\n// open / close: [response of Apple's main spring in seconds, damping]. null = Apple's.\nconst STYLES = {\n  \"Match video\":    { open: [0.30, 0.95], close: [0.34, 0.90], other: 0.90 },\n  \"Feels like 2.1\": { open: [0.41, 0.88], close: [0.39, 0.90], other: 0.95 },\n  \"Apple default\":  { open: null, close: null, other: 1 }\n};\nconst PLACES = [\"TopRow\", \"BottomRow\", \"SmallWidget\", \"MediumWidget\", \"LargeWidget\"];\nconst down = part => PLACES.map(p => \"homeGesture\" + p + \"ZoomDown\" + part + \"Settings\");\nconst OPEN = [\"zoomUpSettings\", \"homeGestureCenterRowZoomUpSettings\", \"homeGestureEdgeRowZoomUpSettings\",\n  \"genieFullScreenCenterRowZoomUpSettings\", \"genieFullScreenEdgeRowZoomUpSettings\"];\nconst CLOSE_MOVE = [...down(\"Position\"), \"iconZoomDownSettings\", \"centerZoomSettings\"];\nconst CLOSE_SIZE = [...down(\"Layout\"), ...down(\"Scale\")];   // same speed as the movement, Apple's damping\nconst SWITCHER = [\"layoutSettings\", \"cardFlyInSettings\"];\nconst HOME = [\"homeScreenScaleSettings\"];\nconst BANNER = [\"bannerUnfurlSettings\"];\nconst UNLOCK = [\"coverSheetFlyInScaleSettings\"];\nconst FLY_IN = [[\"iconsFlyInResponse\", -1], [\"iconFlyZResponse\", -1], [\"iconFlyAlphaResponse\", -1],\n  [\"iconsFlyInTension\", 2], [\"iconsFlyInFriction\", 1]];      // [name, power of the speed]\n\nlet on = true;\nlet springs = [];   // { name, group, target, response, damping }\nlet values = [];    // { name, target, power, stock }\nlet missing = [];\n\nconst has = (o, sel) => !!o && !!o.call(\"respondsToSelector:\", sel);\nconst setter = n => \"set\" + n[0].toUpperCase() + n.slice(1) + \":\";\nconst get = (o, name) => has(o, name) ? o.call(name) : null;\nconst num = (key, def) => { const v = Number(pref(key)); return v > 0 ? v : def; };\nconst flag = (key, def) => { const v = pref(key); return v === undefined || v === null || v === \"\" ? def : !!v; };\n\nfunction guard(what, fn) {\n  try { fn(); } catch (e) { log(\"[iOS18Anim] problem in\", what, String(e)); }\n}\n\n// stock = an object with Apple's untouched values (may be the live one for folders).\nfunction addSpring(name, group, target, stock) {\n  if (!has(target, \"setResponse:\") || !has(target, \"setDampingRatio:\")) { missing.push(name); return; }\n  springs.push({ name, group, target, response: Number(stock.call(\"response\")), damping: Number(stock.call(\"dampingRatio\")) });\n}\n\nfunction addValue(name, power, target, stock) {\n  if (!has(target, setter(name)) || !has(stock, name)) { missing.push(name); return; }\n  values.push({ name, power, target, stock: Number(stock.call(name)) });\n}\n\nfunction findApps() {\n  const live = cls(\"SBAppSwitcherDomain\").rootSettings().animationSettings();\n  const fresh = cls(\"SBFluidSwitcherAnimationSettings\").alloc().initWithDefaultValues();\n  [[\"open\", OPEN], [\"closeMove\", CLOSE_MOVE], [\"closeSize\", CLOSE_SIZE], [\"switcher\", SWITCHER],\n   [\"home\", HOME], [\"banner\", BANNER], [\"unlock\", UNLOCK]].forEach(([group, names]) => {\n    names.forEach(name => {\n      const target = get(live, name), stock = get(fresh, name);\n      if (target && stock) addSpring(name, group, target, stock); else missing.push(name);\n    });\n  });\n}\n\nfunction findUnlock() {\n  const live = cls(\"CSLockScreenDomain\").rootSettings().coverSheetTransitionsSettings();\n  const fresh = cls(\"CSCoverSheetTransitionsSettings\").alloc().initWithDefaultValues();\n  addValue(\"response\", -1, live, fresh);\n  const fly = get(live, \"flyInSettings\"), freshFly = get(fresh, \"flyInSettings\");\n  FLY_IN.forEach(([name, power]) => addValue(name, power, fly, freshFly));\n  describe(\"flyIn\", fly);\n}\n\nfunction findFolders() {\n  const icons = cls(\"SBHHomeScreenDomain\").rootSettings().iconAnimationSettings();\n  describe(\"iconAnimation\", icons);\n  [\"folderOpenSettings\", \"folderCloseSettings\"].forEach(name => {\n    let s = get(icons, name);\n    if (s && !has(s, \"setResponse:\")) s = get(s, \"centralAnimationSettings\");\n    if (s) addSpring(name, \"folder\", s, s); else missing.push(name);\n  });\n}\n\n// Logs the real setting names once, for tuning on this iOS version.\nfunction describe(label, o) {\n  guard(\"names of \" + label, () => {\n    if (!o) return;\n    const own = String(o._shortMethodDescription()).split(/in (?:PTSettings|_UISettings|NSObject)\\b/)[0];\n    const names = (own.match(/ set[A-Z]\\w*:/g) || []).map(x => x.slice(4, -1));\n    log(\"[iOS18Anim] NAMES\", label, names.join(\", \"));\n  });\n}\n\nfunction reference(names) {\n  for (const n of names) {\n    const s = springs.find(x => x.name === n);\n    if (s && s.response > 0) return s.response;\n  }\n  return 0;\n}\n\n// Writes every value each time: tuned when its switch is on, Apple's otherwise.\nfunction apply() {\n  const style = STYLES[pref(\"style\")] || STYLES[\"Match video\"];\n  const speed = Math.max(0.5, Math.min(2, num(\"appSpeed\", 100) / 100));\n  const unlockSpeed = Math.max(0.5, Math.min(2, num(\"unlockSpeed\", 100) / 100));\n  const bounce = Math.max(0, Math.min(15, Number(pref(\"bounce\")) || 0)) / 100;\n  const factor = (pair, ref) => pair && ref ? Math.max(0.5, Math.min(1.5, pair[0] / ref)) : 1;\n  const openF = factor(style.open, reference([\"zoomUpSettings\"]));\n  const closeF = factor(style.close, reference([\"homeGestureTopRowZoomDownPositionSettings\", \"iconZoomDownSettings\"]));\n  const apps = flag(\"openClose\", true);\n  let changed = 0;\n\n  springs.forEach(s => guard(s.name, () => {\n    let r = s.response, d = s.damping;\n    if (on) {\n      if (s.group === \"open\" && apps) {\n        r = s.response * openF / speed;\n        if (style.open) d = style.open[1] - bounce;\n      } else if (s.group === \"closeMove\" && apps) {\n        r = s.response * closeF / speed;\n        // below 0.85 a closing app can shrink to a dot\n        if (style.close) d = Math.max(0.85, style.close[1] - bounce);\n      } else if (s.group === \"closeSize\" && apps) {\n        r = s.response * closeF / speed;\n      } else if ((s.group === \"switcher\" && flag(\"switcher\", true)) ||\n                 (s.group === \"folder\" && flag(\"folders\", true)) ||\n                 (s.group === \"banner\" && flag(\"banners\", true))) {\n        r = s.response * style.other / speed;\n      } else if (s.group === \"home\" && flag(\"homeZoom\", true)) {\n        r = s.response * openF / speed;\n      } else if (s.group === \"unlock\" && flag(\"unlock\", true)) {\n        r = s.response / unlockSpeed;\n      }\n    }\n    if (r > 0) s.target.call(\"setResponse:\", r);\n    if (d > 0) s.target.call(\"setDampingRatio:\", d);\n    if (r !== s.response || d !== s.damping) changed++;\n  }));\n\n  const u = on && flag(\"unlock\", true) ? unlockSpeed : 1;\n  values.forEach(v => guard(v.name, () => {\n    if (v.stock > 0) v.target.call(setter(v.name), v.stock * Math.pow(u, v.power));\n  }));\n  log(\"[iOS18Anim] applied:\", changed, \"springs changed of\", springs.length, \"| unlock values\", values.length, \"| unlock speed\", u);\n}\n\nonPrefs(() => guard(\"settings\", apply));\nonSwitch(state => { on = !!state; guard(\"switch\", apply); });\n\nafter(1, () => {\n  springs = []; values = []; missing = [];\n  guard(\"app animations\", findApps);\n  guard(\"unlock\", findUnlock);\n  guard(\"folders\", findFolders);\n  log(\"[iOS18Anim]\", VERSION, \"ready on\", device.model, device.system);\n  log(\"[iOS18Anim] APPLE springs\", springs.map(s => s.name.replace(/Settings$/, \"\") + \"=\" + s.response.toFixed(2) + \"/\" + s.damping.toFixed(2)).join(\" \"));\n  log(\"[iOS18Anim] APPLE unlock\", values.map(v => v.name + \"=\" + v.stock).join(\" \"));\n  log(\"[iOS18Anim] not found:\", missing.join(\", \") || \"nothing\");\n  guard(\"apply\", apply);\n});\n"
     }
   ]
 }
